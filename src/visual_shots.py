@@ -5,20 +5,20 @@ import re
 from src.models import Scene, VisualShot
 
 
-# Enquadramentos concisos e limpos (sem meta-instruções que causam split-screen
-# ou estouram o limite de tokens CLIP do SDXL/FLUX).
+# Enquadramentos enxutos para manter o elemento central da cena (key_visual)
+# e a ação dentro dos primeiros ~40 tokens de máxima atenção do CLIP (SDXL/FLUX).
 SHOT_FRAMINGS: tuple[str, ...] = (
-    "Wide establishing shot, full environment and main action clearly visible",
-    "Closer medium close-up shot focusing on the character's facial expression and emotional reaction, same clothing and lighting",
-    "Dramatic close detail shot focusing on hands, symbolic object, or intense gaze, same clothing and lighting",
-    "Alternate cinematic over-the-shoulder angle of the same scene, same clothing and lighting",
+    "Wide establishing shot showing the full scene and main subject",
+    "Closer medium close-up shot showing the character's reaction with the scene subject still visible, same lighting",
+    "Dramatic detail shot highlighting the key object, action, or expression, same lighting",
+    "Over-the-shoulder cinematic angle showing the subject and environment, same lighting",
 )
 
 ENVIRONMENT_SHOT_FRAMINGS: tuple[str, ...] = (
-    "Wide establishing shot, full majestic environment and dramatic scale clearly visible",
-    "Closer dramatic medium shot highlighting the key atmospheric focal point, same location and lighting",
-    "Dramatic low-angle cinematic detail of the environment, same color palette and lighting",
-    "Alternate sweeping cinematic perspective of the same location and lighting",
+    "Wide establishing shot showing full monumental scale and environment",
+    "Closer dramatic medium shot highlighting the central visual subject, same lighting",
+    "Dramatic low-angle cinematic detail of the key landmark and atmosphere, same lighting",
+    "Alternate sweeping cinematic perspective of the same scene and lighting",
 )
 
 MIN_SHOTS_PER_SCENE = 1
@@ -104,9 +104,10 @@ def expand_scene_to_shots(
     shots_per_scene: int = 2,
     character_anchor: str = "",
 ) -> list[VisualShot]:
-    """Deriva os shots de uma cena sem alterar narração nem o script.json antigo."""
+    """Deriva os shots de uma cena mantendo o elemento visual narrado (key_visual) sempre em primeiro plano."""
     count = clamp_shots_per_scene(shots_per_scene)
     anchor = " ".join((character_anchor or "").split()).strip().rstrip(".")
+    key_visual = " ".join((getattr(scene, "key_visual", "") or "").split()).strip().rstrip(" ,.")
     has_protagonist = bool(getattr(scene, "has_protagonist", True))
 
     base_prompt = _clean_prompt_placeholders(scene.image_prompt or "", anchor)
@@ -122,9 +123,13 @@ def expand_scene_to_shots(
     for shot_index in range(1, count + 1):
         framing = framings[(shot_index - 1) % len(framings)]
         parts: list[str] = [framing]
-        # Coloca a âncora física do personagem LOGO NO INÍCIO (alta atenção no CLIP), nunca enterrada no fim.
+        # 1) Elemento central narrado (ex.: "colossal wooden ark in valley") vai IMEDIATAMENTE na frente!
+        if key_visual:
+            parts.append(f"clearly showing {key_visual}")
+        # 2) Âncora física do protagonista (se ainda não está no body_prompt)
         if need_anchor:
             parts.append(anchor)
+        # 3) Ação e cenário completos da cena
         if body_prompt:
             parts.append(body_prompt)
         parts.append("vertical 9:16 composition, no text, no watermark")
@@ -137,6 +142,7 @@ def expand_scene_to_shots(
                 stock_query=scene.stock_query,
                 narration=scene.narration,
                 has_protagonist=has_protagonist,
+                key_visual=key_visual,
             )
         )
     return shots

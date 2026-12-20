@@ -285,6 +285,7 @@ def _parse_translated_script(
                 image_prompt=orig.image_prompt,
                 stock_query=orig.stock_query,
                 has_protagonist=orig.has_protagonist,
+                key_visual=orig.key_visual,
             )
         )
 

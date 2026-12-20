@@ -79,32 +79,12 @@ FOOOCUS_STYLE_MAP: dict[str, list[str]] = {
 }
 
 FOOOCUS_STYLE_PREFIX: dict[str, str] = {
-    "3d": (
-        "3D Pixar Disney animated movie still, DreamWorks CGI 3D animation, "
-        "stylized 3D animated characters with expressive large eyes and smooth stylized features, "
-        "vibrant cinematic 3D lighting, Octane render, "
-    ),
-    "3d_sombrio": (
-        "Dark eerie 3D animated movie still in Coraline and Tim Burton dark Pixar CGI style, "
-        "stylized 3D animated character with expressive haunted eyes, eerie midnight fog and dramatic dark shadows, "
-        "cinematic horror 3D lighting, Octane render, "
-    ),
-    "terror_gotico": (
-        "Dark gothic horror fantasy cinematic artwork, eerie haunting atmosphere, deep oppressive shadows, "
-        "cold moonlight and fog, unsettling psychological thriller mood, "
-    ),
-    "noir": (
-        "Moody cinematic neo-noir thriller film still, dramatic chiaroscuro shadows, misty night lighting, "
-        "atmospheric suspense documentary cinematography, "
-    ),
-    "ilustracao": (
-        "epic semi-realistic digital illustration, painterly brushstrokes, "
-        "golden cinematic light rays, storybook concept art, "
-    ),
-    "pintura": (
-        "dramatic classical Renaissance oil painting on canvas, visible rich oil brushstrokes, "
-        "Caravaggio chiaroscuro golden lighting, "
-    ),
+    "3d": "3D Pixar Disney animated movie still, stylized 3D CGI, Octane render, ",
+    "3d_sombrio": "Dark eerie Coraline Tim Burton 3D animated movie still, moody fog, Octane render, ",
+    "terror_gotico": "Dark gothic horror fantasy cinematic art, cold moonlight, deep shadows, ",
+    "noir": "Moody neo-noir thriller film still, dramatic chiaroscuro, misty night lighting, ",
+    "ilustracao": "Epic semi-realistic digital storybook illustration, painterly brushstrokes, golden rays, ",
+    "pintura": "Dramatic Renaissance oil painting on canvas, Caravaggio chiaroscuro lighting, ",
     "realista": "",
 }
 
@@ -129,63 +109,63 @@ FOOOCUS_NEGATIVE_PROMPT = (
     "deformed face, ugly eyes, extra fingers, mutated hands, blurry, low quality, cropped head"
 )
 
-# Pesos calibrados por estilo para manter identidade (rosto + roupa/estilo) sem destruir a estética
+# Pesos calibrados por estilo para manter identidade (rosto + roupa/estilo) sem engolir o cenário/objeto narrado
 FOOOCUS_CHARACTER_WEIGHTS: dict[str, dict[str, float]] = {
     "realista": {
-        "faceswap_stop": 0.94,
-        "faceswap_weight": 0.84,
-        "char_ip_stop": 0.52,
-        "char_ip_weight": 0.52,
-        "scene_ip_stop": 0.58,
-        "scene_ip_weight": 0.60,
+        "faceswap_stop": 0.92,
+        "faceswap_weight": 0.82,
+        "char_ip_stop": 0.42,
+        "char_ip_weight": 0.44,
+        "scene_ip_stop": 0.56,
+        "scene_ip_weight": 0.58,
     },
     "noir": {
-        "faceswap_stop": 0.94,
-        "faceswap_weight": 0.82,
-        "char_ip_stop": 0.52,
-        "char_ip_weight": 0.52,
-        "scene_ip_stop": 0.58,
-        "scene_ip_weight": 0.60,
+        "faceswap_stop": 0.92,
+        "faceswap_weight": 0.80,
+        "char_ip_stop": 0.42,
+        "char_ip_weight": 0.44,
+        "scene_ip_stop": 0.56,
+        "scene_ip_weight": 0.58,
     },
     "terror_gotico": {
-        "faceswap_stop": 0.92,
-        "faceswap_weight": 0.78,
-        "char_ip_stop": 0.54,
-        "char_ip_weight": 0.54,
+        "faceswap_stop": 0.90,
+        "faceswap_weight": 0.76,
+        "char_ip_stop": 0.44,
+        "char_ip_weight": 0.46,
+        "scene_ip_stop": 0.56,
+        "scene_ip_weight": 0.58,
+    },
+    "3d": {
+        "faceswap_stop": 0.84,
+        "faceswap_weight": 0.66,
+        "char_ip_stop": 0.45,
+        "char_ip_weight": 0.48,
         "scene_ip_stop": 0.58,
         "scene_ip_weight": 0.60,
     },
-    "3d": {
-        "faceswap_stop": 0.86,
-        "faceswap_weight": 0.68,
-        "char_ip_stop": 0.56,
-        "char_ip_weight": 0.58,
-        "scene_ip_stop": 0.60,
-        "scene_ip_weight": 0.62,
-    },
     "3d_sombrio": {
-        "faceswap_stop": 0.86,
-        "faceswap_weight": 0.68,
-        "char_ip_stop": 0.56,
-        "char_ip_weight": 0.58,
-        "scene_ip_stop": 0.60,
-        "scene_ip_weight": 0.62,
+        "faceswap_stop": 0.84,
+        "faceswap_weight": 0.66,
+        "char_ip_stop": 0.45,
+        "char_ip_weight": 0.48,
+        "scene_ip_stop": 0.58,
+        "scene_ip_weight": 0.60,
     },
     "ilustracao": {
-        "faceswap_stop": 0.88,
-        "faceswap_weight": 0.70,
-        "char_ip_stop": 0.56,
-        "char_ip_weight": 0.56,
-        "scene_ip_stop": 0.60,
-        "scene_ip_weight": 0.60,
-    },
-    "pintura": {
         "faceswap_stop": 0.86,
         "faceswap_weight": 0.68,
-        "char_ip_stop": 0.56,
-        "char_ip_weight": 0.56,
-        "scene_ip_stop": 0.60,
-        "scene_ip_weight": 0.60,
+        "char_ip_stop": 0.45,
+        "char_ip_weight": 0.48,
+        "scene_ip_stop": 0.58,
+        "scene_ip_weight": 0.58,
+    },
+    "pintura": {
+        "faceswap_stop": 0.84,
+        "faceswap_weight": 0.66,
+        "char_ip_stop": 0.45,
+        "char_ip_weight": 0.48,
+        "scene_ip_stop": 0.58,
+        "scene_ip_weight": 0.58,
     },
 }
 
@@ -690,8 +670,10 @@ def _download_google_ai_image(
                             )
                         )
                         instructions.append(
-                            "Image 1 is the protagonist character reference: keep the EXACT SAME person "
-                            "(identical face, age, hair, beard, skin tone, clothing colors, and art style)."
+                            "Image 1 is ONLY the protagonist's identity reference: keep the EXACT SAME person "
+                            "(identical face, age, hair, beard, clothing colors, and art style), but DO NOT copy "
+                            "its tight portrait framing or blurred background — compose the full scene and clearly "
+                            "show every main object, landmark, creature, and setting described below."
                         )
                         ref_tag = "CharRef"
                     if has_prev_shot and prev_shot_path is not None:
@@ -1255,6 +1237,7 @@ def _shot_as_scene(shot: VisualShot) -> Scene:
         image_prompt=shot.image_prompt,
         stock_query=shot.stock_query,
         has_protagonist=shot.has_protagonist,
+        key_visual=shot.key_visual,
     )
 
 

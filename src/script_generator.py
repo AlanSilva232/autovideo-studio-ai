@@ -483,11 +483,13 @@ MANDATORY RULES:
    - Scene 5: Immediate aftermath / twist / striking consequence.
    - Scene 6 (Payoff, Reflection or Final Twist + CTA): Deliver a memorable closing line fitting the niche and finish naturally (in {lang_name}, without speaking any channel name) with this call to action: "{cta}"
 {badge_rule}
-5. In "character_anchor", write in ENGLISH a crisp, concrete 18 to 32 word visual ID of the protagonist matching the story era/niche (exact age, gender, skin tone, hair color and style, facial hair if any, exact main clothing colors and silhouette, and signature prop). Avoid vague adjectives.
-6. In each scene, set "has_protagonist" to true if that protagonist is visible in the shot, or false if the shot shows only an empty setting, an object, another character alone, or the atmospheric Scene 6 closing shot.
-7. In each "image_prompt", write in ENGLISH a concrete cinematic visual description (25 to 45 words) portraying THAT exact scene:
-   - Start directly with the subject and action in the setting (do NOT repeat generic framing boilerplate).
-   - Whenever "has_protagonist" is true, directly write the protagonist's key physical traits and exact clothing colors from "character_anchor" inside the sentence — NEVER write the literal words "character_anchor" or "from character_anchor"!
+5. In "character_anchor", write in ENGLISH a crisp, concrete 14 to 24 word visual ID of the protagonist matching the story era/niche (exact age, gender, hair/beard, exact main clothing colors and signature prop). Keep it concise so it never crowds out the scene environment!
+6. In each scene, set "has_protagonist" to true if that protagonist is visible in the shot, or false if the shot focuses mainly on an object, a grand landmark, another character alone, or the atmospheric Scene 6 closing shot.
+7. VISUAL-NARRATION ALIGNMENT (MANDATORY — SHOW WHAT IS NARRATED!):
+   - In each scene's "key_visual", write in ENGLISH a concrete 3 to 8 word phrase naming the EXACT central object, creature, landmark, or event mentioned in THAT scene's narration (e.g., "eerie open elevator doors in dark hallway", "colossal wooden ark towering in valley", "heavy iron chains shattering in light").
+   - In each "image_prompt" (25 to 42 words in ENGLISH), ALWAYS place that "key_visual" prominently NEAR THE BEGINNING of the sentence so the image generator NEVER omits it!
+   - NEVER turn a scene about a grand object/event (an ark, a ship, an elevator, a monster, a storm, a crowd) into a plain solo character portrait — show the protagonist clearly interacting WITH that object/setting in frame!
+   - Whenever "has_protagonist" is true, include the protagonist's key physical traits and exact clothing colors directly — NEVER write the literal words "character_anchor" or "from character_anchor"!
    - In SCENE 6, describe a striking atmospheric closing shot matching the niche mood (usually "has_protagonist": false).
    - NO text, letters, logos, or watermarks in the image.
 8. In "stock_query", provide 2 to 3 simple ENGLISH keywords describing the environment.
@@ -496,15 +498,16 @@ EXACT JSON FORMAT:
 {{
   "title": "Magnetic video title in {lang_name} (max 60 characters)",
   "bible_reference": "",
-  "character_anchor": "Weathered 38-year-old night watchman with pale tired face, short dark graying hair, stubble, wearing a dark navy wool uniform jacket with brass buttons and carrying a vintage metal flashlight",
+  "character_anchor": "38-year-old night watchman with short dark graying hair, stubble, dark navy wool uniform jacket with brass buttons, holding vintage metal flashlight",
   "description": "Short engaging description in {lang_name} for TikTok/Shorts/Reels",
   "hashtags": {tags_json},
   "scenes": [
     {{
       "narration": "The elevator stopped on a floor that does not exist. When the doors slid open, the watchman heard his own name whispered from inside the dark.",
       "has_protagonist": true,
-      "image_prompt": "A weathered 38-year-old night watchman with short dark graying hair in a dark navy wool uniform jacket shining his vintage metal flashlight down a fog-filled stone hallway, eerie moonlight through tall windows",
-      "stock_query": "dark misty street"
+      "key_visual": "open rusted elevator doors revealing dark fog-filled secret floor",
+      "image_prompt": "Open rusted elevator doors revealing a pitch-dark fog-filled abandoned floor, as a 38-year-old night watchman with short graying hair in a dark navy wool uniform jacket shines his vintage flashlight into the mist",
+      "stock_query": "dark eerie elevator"
     }}
   ]
 }}
@@ -550,10 +553,13 @@ MANDATORY RULES:
    - Scene 5: Immediate impact, consequence, and transformation on the protagonist and witnesses.
    - Scene 6 (Reflection & Final Message + CTA): Offer a timeless, heartfelt takeaway for someone watching today, close with a memorable line, and finish naturally (in {lang_name}, without speaking any channel name) with this invitation: "{cta}"
 4. In "bible_reference", provide the exact Scripture passage in {lang_name} (e.g., "2 Samuel 23:20").
-5. In "character_anchor", write in ENGLISH a crisp, concrete 18 to 32 word visual ID of the protagonist (exact age, gender, skin tone, hair/beard style and color, exact ancient tunic/cloak colors and fabrics, and signature item).
-6. In each scene, set "has_protagonist" to true if that protagonist is visible in the shot, or false if the shot focuses only on another character alone, a landscape, or the serene Scene 6 closing view.
-7. In each "image_prompt", write in ENGLISH a concrete cinematic visual description (25 to 45 words) portraying THAT exact scene:
-   - Whenever "has_protagonist" is true, directly write the protagonist's key physical traits and exact ancient clothing colors inside the sentence — NEVER write the literal words "character_anchor" or "from character_anchor"!
+5. In "character_anchor", write in ENGLISH a crisp, concrete 14 to 24 word visual ID of the protagonist (exact age, gender, hair/beard style and color, exact ancient tunic/cloak colors and signature item). Keep it concise so it never crowds out the scene!
+6. In each scene, set "has_protagonist" to true if that protagonist is visible in the shot, or false if the shot focuses mainly on a monumental object/miracle (e.g. the massive ark, falling walls, parted sea), another character alone, or the serene Scene 6 closing view.
+7. VISUAL-NARRATION ALIGNMENT (MANDATORY — SHOW WHAT IS NARRATED!):
+   - In each scene's "key_visual", write in ENGLISH a concrete 3 to 8 word phrase naming the EXACT central biblical object, creature, miracle, or setting mentioned in THAT scene's narration (e.g., "colossal wooden ark under construction in valley", "massive lion inside snowy stone pit", "towering bronze giant Goliath", "parting walls of Red Sea water").
+   - In each "image_prompt" (25 to 42 words in ENGLISH), ALWAYS place that "key_visual" prominently NEAR THE BEGINNING of the sentence so the image generator NEVER omits it!
+   - NEVER turn a scene narrating Noah's ark, a lion's den, a giant, a burning furnace, or breaking chains into a generic solo portrait — ALWAYS clearly show the narrated object/event dominating or framing the shot!
+   - Whenever "has_protagonist" is true, include the protagonist's key physical traits and exact ancient clothing colors directly — NEVER write the literal words "character_anchor" or "from character_anchor"!
    - In SCENE 6 (Final Message), describe a serene, majestic ancient landscape at dawn or sunset with golden heavenly sunbeams breaking through clouds ("has_protagonist": false).
    - NO text, letters, logos, or modern objects in the image.
 8. In "stock_query", provide 2 to 3 simple ENGLISH words describing the environment.
@@ -562,15 +568,16 @@ EXACT JSON FORMAT:
 {{
   "title": "Magnetic Bible story title in {lang_name} (max 60 characters)",
   "bible_reference": "Book Chapter:Verses",
-  "character_anchor": "35-year-old Middle Eastern Hebrew shepherd with warm olive skin, wavy dark brown hair, short trimmed beard, wearing a cream linen tunic under a weathered olive-brown wool cloak with leather belt",
+  "character_anchor": "35-year-old Hebrew warrior with olive skin, dark trimmed beard, weathered olive-brown wool cloak over cream linen tunic, wooden staff",
   "description": "Short inspiring description in {lang_name} for TikTok/Shorts/Reels",
   "hashtags": {tags_json},
   "scenes": [
     {{
       "narration": "He jumped alone into a frozen pit to face a starving lion. Every seasoned warrior ran back in terror—yet what happened in the next seconds entered Scripture forever.",
       "has_protagonist": true,
-      "image_prompt": "A 35-year-old Hebrew shepherd with short trimmed beard wearing a cream linen tunic and olive-brown wool cloak standing on a rocky desert ridge at sunset, warm golden light rays breaking through storm clouds",
-      "stock_query": "ancient desert light"
+      "key_visual": "massive roaring lion inside deep snow-covered stone pit",
+      "image_prompt": "Deep snow-covered stone pit with a massive roaring lion emerging from the shadows as a 35-year-old bearded Hebrew warrior in an olive-brown wool cloak and cream tunic leaps down gripping a wooden staff, falling snowflakes",
+      "stock_query": "snowy stone pit lion"
     }}
   ]
 }}
@@ -643,11 +650,14 @@ REGRAS OBRIGATÓRIAS:
    - Cena 5: Consequência imediata / reviravolta ou descoberta marcante.
    - Cena 6 (Desfecho, Reflexão ou Virada Final + CTA): Feche com impacto memorável coerente com o nicho e conclua naturalmente com este convite: "{cta}"
 {badge_rule}
-5. No campo "character_anchor", defina em INGLÊS uma identidade visual fixa e objetiva (18 a 32 palavras) do protagonista principal coerente com a época/nicho (idade exata, gênero, tom de pele, cabelo/barba, cores e corte exatos da roupa principal e objeto marcante).
-6. Em cada cena, defina "has_protagonist": true quando o protagonista aparecer na cena, ou false quando a cena mostrar apenas outro personagem sozinho, um objeto ou uma paisagem/cenário vazio (como na Cena 6).
-7. Em cada "image_prompt", escreva em INGLÊS uma descrição visual cinematográfica concreta (25 a 45 palavras) retratando EXATAMENTE aquela cena:
-   - Sempre que "has_protagonist" for true, escreva diretamente na frase os traços físicos e as cores exatas da roupa do protagonista — NUNCA escreva as palavras literais "character_anchor" nem "from character_anchor"!
-   - Na CENA 6, descreva uma imagem final atmosférica e marcante que combine com o clima do nicho (normalmente "has_protagonist": false, ex.: corredor vazio na neblina no terror, horizonte calmo na autoajuda, arquivo misterioso na mesa no mistério).
+5. No campo "character_anchor", defina em INGLÊS uma identidade visual fixa e enxuta (14 a 24 palavras) do protagonista principal coerente com a época/nicho (idade exata, gênero, cabelo/barba, cores exatas da roupa principal e objeto marcante). Seja conciso para não apagar o cenário da imagem!
+6. Em cada cena, defina "has_protagonist": true quando o protagonista aparecer na cena, ou false quando a cena focar principalmente um objeto/local grandioso, outro personagem sozinho ou uma paisagem/cenário vazio (como na Cena 6).
+7. REGRA DE FIDELIDADE VISUAL (OBRIGATÓRIA — MOSTRAR O QUE A NARRAÇÃO FALA!):
+   - No campo "key_visual" de cada cena, escreva em INGLÊS uma frase objetiva de 3 a 8 palavras nomeando o objeto, criatura, local ou acontecimento CENTRAL citado na narração DAQUELA cena (ex.: "open rusted elevator doors revealing dark secret floor", "abandoned ghost ship adrift in foggy ocean", "antique mirror showing delayed eerie reflection").
+   - Em cada "image_prompt" (25 a 42 palavras em INGLÊS), coloque esse "key_visual" EM DESTAQUE LOGO NO INÍCIO da frase para a IA de imagem NUNCA omitir o que está sendo narrado!
+   - NUNCA transforme uma cena que fala de um objeto/evento marcante (elevador, navio, casa, espelho, tempestade) em um retrato genérico só do rosto da pessoa — mostre o protagonista interagindo com o elemento central em destaque!
+   - Sempre que "has_protagonist" for true, escreva diretamente os traços físicos e as cores exatas da roupa do protagonista — NUNCA escreva as palavras literais "character_anchor" nem "from character_anchor"!
+   - Na CENA 6, descreva uma imagem final atmosférica e marcante que combine com o clima do nicho (normalmente "has_protagonist": false).
    - NÃO coloque texto, letras ou marca d'água na imagem.
 8. No campo "stock_query", informe 2 a 3 palavras simples em INGLÊS relacionadas ao ambiente.
 
@@ -655,15 +665,16 @@ FORMATO JSON EXATO:
 {{
   "title": "Título magnético do vídeo (até 60 caracteres)",
   "bible_reference": "",
-  "character_anchor": "Weathered 38-year-old night watchman with pale tired face, short dark graying hair, stubble, wearing a dark navy wool uniform jacket with brass buttons and carrying a vintage metal flashlight",
+  "character_anchor": "38-year-old night watchman with short dark graying hair, stubble, dark navy wool uniform jacket with brass buttons, holding vintage metal flashlight",
   "description": "Descrição envolvente curta para TikTok/Shorts/Reels",
   "hashtags": {tags_json},
   "scenes": [
     {{
       "narration": "O elevador parou num andar que não existe na planta do prédio. Quando a porta abriu sozinha, o vigia ouviu o próprio nome sussurrado lá de dentro.",
       "has_protagonist": true,
-      "image_prompt": "A weathered 38-year-old night watchman with short dark graying hair in a dark navy wool uniform jacket shining his vintage metal flashlight down a fog-filled stone hallway, eerie moonlight through tall windows",
-      "stock_query": "dark misty street"
+      "key_visual": "open rusted elevator doors revealing dark fog-filled secret floor",
+      "image_prompt": "Open rusted elevator doors revealing a pitch-dark fog-filled abandoned floor, as a 38-year-old night watchman with short graying hair in a dark navy wool uniform jacket shines his vintage flashlight into the mist",
+      "stock_query": "dark eerie elevator"
     }}
   ]
 }}
@@ -702,10 +713,13 @@ REGRAS OBRIGATÓRIAS:
    - Cena 5: Impacto imediato, consequência e transformação sobre o personagem e quem testemunhou.
    - Cena 6 (Reflexão e Mensagem Final): Traga uma aplicação profunda e atual para a vida de quem está assistindo hoje, feche com uma frase memorável e conclua naturalmente (SEM falar nome de canal) com este convite neutro: "{cta}"
 4. No campo "bible_reference", informe a passagem bíblica exata (ex: "2 Samuel 23:20").
-5. No campo "character_anchor", defina em INGLÊS uma identidade visual fixa e objetiva (18 a 32 palavras) do protagonista principal (idade exata, gênero, tom de pele, cabelo/barba, cores e tecidos exatos da túnica/manto antigo e item marcante, ex.: "35-year-old Hebrew warrior with olive skin, dark trimmed beard, weathered olive-brown wool cloak over cream linen tunic, leather belt, holding a carved wooden staff").
-6. Em cada cena, defina "has_protagonist": true quando o protagonista estiver visível na cena, ou false quando a cena focar apenas outro personagem sozinho, um cenário ou a paisagem final da Cena 6.
-7. Em cada "image_prompt", escreva em INGLÊS uma descrição visual cinematográfica concreta (25 a 45 palavras) retratando EXATAMENTE aquela cena:
-   - Sempre que "has_protagonist" for true, escreva diretamente na frase os traços físicos e as cores exatas da vestimenta do protagonista — NUNCA escreva as palavras literais "character_anchor" nem "from character_anchor"!
+5. No campo "character_anchor", defina em INGLÊS uma identidade visual fixa e enxuta (14 a 24 palavras) do protagonista principal (idade exata, gênero, cabelo/barba, cores e tecidos exatos da túnica/manto antigo e item marcante, ex.: "35-year-old Hebrew warrior with olive skin, dark trimmed beard, weathered olive-brown wool cloak over cream linen tunic, wooden staff"). Seja conciso para não apagar o cenário!
+6. Em cada cena, defina "has_protagonist": true quando o protagonista estiver visível na cena, ou false quando a cena focar principalmente um objeto/milagre grandioso (ex.: a arca gigante, muralhas caindo, mar abrindo), outro personagem sozinho ou a paisagem final da Cena 6.
+7. REGRA DE FIDELIDADE VISUAL (OBRIGATÓRIA — MOSTRAR O QUE A NARRAÇÃO FALA!):
+   - No campo "key_visual" de cada cena, escreva em INGLÊS uma frase objetiva de 3 a 8 palavras nomeando o objeto bíblico, animal, milagre ou cenário CENTRAL citado na narração DAQUELA cena (ex.: "colossal wooden ark under construction in dry valley", "massive roaring lion inside snowy stone pit", "giant bronze warrior Goliath", "parting walls of Red Sea water", "heavy iron chains shattering in golden light").
+   - Em cada "image_prompt" (25 a 42 palavras em INGLÊS), coloque esse "key_visual" EM DESTAQUE LOGO NO INÍCIO da frase para a IA de imagem NUNCA esquecer de desenhá-lo!
+   - NUNCA transforme uma cena que fala da arca de Noé, do leão na cova, de Golias, da fornalha ardente ou das correntes quebrando em um retrato fechado só da pessoa — o elemento narrado DEVE aparecer claramente na imagem!
+   - Sempre que "has_protagonist" for true, escreva diretamente os traços físicos e as cores exatas da vestimenta do protagonista — NUNCA escreva as palavras literais "character_anchor" nem "from character_anchor"!
    - Na CENA 6 (Mensagem Final), descreva uma paisagem serena e majestosa ao amanhecer ou pôr do sol com raios dourados celestiais rompendo as nuvens sobre o cenário antigo ("has_protagonist": false).
    - NÃO coloque texto, letras ou objetos modernos na imagem.
 8. No campo "stock_query", informe 2 a 3 palavras simples em INGLÊS relacionadas ao ambiente.
@@ -714,15 +728,16 @@ FORMATO JSON EXATO:
 {{
   "title": "Título magnético da história bíblica (até 60 caracteres)",
   "bible_reference": "Livro Capítulo:Versículos",
-  "character_anchor": "35-year-old Middle Eastern Hebrew shepherd with warm olive skin, wavy dark brown hair, short trimmed beard, wearing a cream linen tunic under a weathered olive-brown wool cloak with leather belt",
+  "character_anchor": "35-year-old Hebrew warrior with olive skin, dark trimmed beard, weathered olive-brown wool cloak over cream linen tunic, wooden staff",
   "description": "Descrição inspiradora curta para TikTok/Shorts/Reels",
   "hashtags": ["#historiasbiblicas", "#biblia", "#fe", "#deus", "#shorts"],
   "scenes": [
     {{
       "narration": "Ele pulou sozinho numa cova congelada para encarar um leão faminto. Todos os outros soldados recuaram na neve — mas o que aconteceu nos segundos seguintes entrou para a Bíblia.",
       "has_protagonist": true,
-      "image_prompt": "A 35-year-old Hebrew shepherd with short trimmed beard wearing a cream linen tunic and olive-brown wool cloak standing on a rocky desert ridge at sunset, warm golden light rays breaking through storm clouds",
-      "stock_query": "ancient desert light"
+      "key_visual": "massive roaring lion inside deep snow-covered stone pit",
+      "image_prompt": "Deep snow-covered stone pit with a massive roaring lion emerging from the shadows as a 35-year-old bearded Hebrew warrior in an olive-brown wool cloak and cream tunic leaps down gripping a wooden staff, falling snowflakes",
+      "stock_query": "snowy stone pit lion"
     }}
   ]
 }}
@@ -1009,10 +1024,14 @@ def _parse_script(
             str(item.get("image_prompt", topic)).strip(),
             character_anchor,
         )
+        key_visual = re.sub(r"\s+", " ", str(item.get("key_visual") or "").strip()).rstrip(" ,.")
         has_protagonist = _infer_has_protagonist(item, idx, total_scenes, raw_prompt, character_anchor)
-        # Reforça consistência visual somente quando o protagonista realmente aparece na cena
+        # Garante que o elemento visual principal narrado (ex.: arca, leão, Golias) esteja no início do prompt
+        if key_visual and not _anchor_is_covered(raw_prompt, key_visual):
+            raw_prompt = f"{key_visual}, {raw_prompt}"
+        # Reforça consistência visual somente quando o protagonista aparece (sem enterrar o key_visual)
         if has_protagonist and character_anchor and not _anchor_is_covered(raw_prompt, character_anchor):
-            raw_prompt = f"{character_anchor}, {raw_prompt}"
+            raw_prompt = f"{raw_prompt}, featuring {character_anchor}"
         styled_prompt = _apply_style_to_prompt(raw_prompt, style)
         stock_query = str(item.get("stock_query", "cinematic atmospheric scene")).strip()
         scenes.append(
@@ -1022,6 +1041,7 @@ def _parse_script(
                 image_prompt=styled_prompt,
                 stock_query=stock_query,
                 has_protagonist=has_protagonist,
+                key_visual=key_visual,
             )
         )
 
@@ -1376,32 +1396,37 @@ def generate_demo_script(
         (
             "Ele pulou sozinho numa cova congelada para encarar um leão faminto. "
             "Enquanto soldados experientes recuavam apavorados na neve, o que Benaia fez naqueles segundos entrou para a Bíblia para sempre.",
-            f"Dramatic high-tension shot of {anchor} leaping down into a dark snow-rimmed stone pit as glowing lion eyes emerge from the mist below",
+            f"Deep snow-rimmed stone pit with glowing lion eyes emerging from the mist below as {anchor} leaps down into the pit",
             "snowy ancient mountains",
+            "deep snow-rimmed stone pit with ferocious lion emerging below",
         ),
         (
             "O nome dele era Benaia, um dos valentes mais leais ao rei Davi, nascido em uma família de sacerdotes. "
             "Naquele tempo, um leão encurralado pela tempestade de inverno era ainda mais feroz, e enfrentar a fera no chão escorregadio parecia loucura absoluta.",
-            f"Cinematic medium shot of {anchor} tightening his wool cloak against swirling snow flakes, calm intense eyes looking down into the shadowed rocky pit",
+            f"Snow-swept ancient stone pit with a snarling lion pacing at the bottom while {anchor} looks down calmly from the icy rim",
             "ancient warrior snow",
+            "snarling lion trapped in snow-swept stone pit",
         ),
         (
             "Benaia não esperou o clima melhorar nem pediu reforços para fazer o que precisava ser feito. "
             "Firmando os pés na pedra molhada e confiando no Deus que sempre sustentou suas mãos na batalha, ele saltou para dentro da cova.",
-            f"Dramatic low-angle shot inside a deep snow-dusted stone pit, {anchor} landing firmly on wet stone holding his wooden staff as a massive lion emerges from the shadows",
+            f"Inside a deep snow-dusted stone pit, a massive lion charging from the shadows toward {anchor} standing firmly on wet stone gripping his wooden staff",
             "stone pit lion",
+            "massive lion charging inside snow-dusted stone pit",
         ),
         (
             "No espaço estreito onde não havia rota de fuga, o medo não teve a última palavra. "
             "Com precisão, coragem sobrenatural e fé inabalável, Benaia enfrentou o leão frente a frente e dominou a ameaça que aterrorizava toda a região.",
-            f"Dynamic cinematic medium-wide shot of {anchor} standing resolute with glowing golden light breaking through the snow clouds above while confronting the towering lion inside the ancient pit",
+            f"Towering roaring lion confronted face-to-face inside the ancient stone pit by {anchor} with dramatic golden light breaking through snow clouds above",
             "golden light storm",
+            "face-to-face standoff with towering lion in golden storm light",
         ),
         (
             "Quando Benaia saiu daquela cisterna vivo e vitorioso, sua coragem atravessou séculos registrada nas Escrituras. "
             "Aquele ato provou a todo o reino que Deus honra quem avança em fé mesmo no cenário mais desfavorável possível.",
-            f"Over-the-shoulder wide shot of {anchor} climbing back onto the snowy Judean ridge as golden sunbeams pierce the parting storm clouds behind him",
+            f"Snowy ancient Judean ridge with parting storm clouds and golden sunbeams behind {anchor} climbing victoriously out of the stone pit",
             "sunrise snowy hills",
+            "warrior climbing victoriously out of snowy stone pit under sunbeams",
         ),
         (
             "Quase todo mundo espera o cenário perfeito para agir, mas as maiores vitórias nascem justamente nos dias de neve e aperto. "
@@ -1409,6 +1434,7 @@ def generate_demo_script(
             f"{cta}",
             "Majestic serene sunrise over snow-dusted ancient Judean hills, glowing golden clouds and brilliant heavenly sunbeams illuminating a peaceful valley",
             "golden sunrise valley",
+            "golden sunrise sunbeams over snow-dusted ancient valley",
         ),
     ]
     return VideoScript(
@@ -1427,8 +1453,9 @@ def generate_demo_script(
                 image_prompt=_apply_style_to_prompt(prompt, style),
                 stock_query=stock_q,
                 has_protagonist=(idx <= 5),
+                key_visual=key_vis,
             )
-            for idx, (narration, prompt, stock_q) in enumerate(raw_scenes, start=1)
+            for idx, (narration, prompt, stock_q, key_vis) in enumerate(raw_scenes, start=1)
         ],
     )
 

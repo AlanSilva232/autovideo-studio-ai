@@ -154,6 +154,37 @@ class PromptSanitizationAndShotsTest(unittest.TestCase):
         self.assertLessEqual(len(first_sentence.split()), 13)
         self.assertNotIn("A neve caía", first_sentence)
 
+    def test_key_visual_is_front_loaded_before_character_anchor_in_both_shots(self) -> None:
+        style = get_visual_style("3d")
+        anchor = "60-year-old bearded Noah wearing coarse brown linen tunic and leather belt"
+        data = {
+            "title": "A Arca de Noé",
+            "bible_reference": "Gênesis 6:14-22",
+            "character_anchor": anchor,
+            "scenes": [
+                {
+                    "narration": "Noé ergueu uma arca gigante no meio do vale seco enquanto todos riam.",
+                    "has_protagonist": True,
+                    "key_visual": "colossal half-built wooden ark towering in dry valley",
+                    "image_prompt": "Noah hammering timber planks on wooden scaffolding",
+                    "stock_query": "wooden ark valley",
+                }
+            ],
+        }
+        script = _parse_script("Noé e a Arca", data, style)
+        scene = script.scenes[0]
+        self.assertEqual(scene.key_visual, "colossal half-built wooden ark towering in dry valley")
+        self.assertIn("colossal half-built wooden ark", scene.image_prompt)
+
+        shots = expand_scene_to_shots(scene, shots_per_scene=2, character_anchor=anchor)
+        for shot in shots:
+            self.assertIn("clearly showing colossal half-built wooden ark towering in dry valley", shot.image_prompt)
+            # key_visual aparece ANTES do character_anchor (primeiros tokens de atenção do CLIP)
+            self.assertLess(
+                shot.image_prompt.index("colossal half-built wooden ark"),
+                shot.image_prompt.index("coarse brown linen tunic"),
+            )
+
 
 class FooocusCharacterConsistencyTest(unittest.TestCase):
     def _make_fooocus_config(self, out_dir: Path) -> AppConfig:

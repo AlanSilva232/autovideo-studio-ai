@@ -100,6 +100,7 @@ def script_to_dict(script: VideoScript, style_key: str = "") -> dict[str, Any]:
                 "image_prompt": s.image_prompt,
                 "stock_query": s.stock_query,
                 "has_protagonist": bool(s.has_protagonist),
+                "key_visual": s.key_visual,
             }
             for s in script.scenes
         ],
@@ -125,6 +126,7 @@ def load_script_json(path: Path) -> VideoScript | None:
                     if "has_protagonist" in item and item["has_protagonist"] is not None
                     else (pos < total_raw if total_raw >= 6 else True)
                 ),
+                key_visual=str(item.get("key_visual") or "").strip(),
             )
             for pos, item in enumerate(raw_scenes, start=1)
         ]
