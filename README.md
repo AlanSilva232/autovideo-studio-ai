@@ -1,6 +1,6 @@
-# AutoVideo AI Studio — Estúdio Multi-Nicho 9:16 com Fooocus Colab, 12 Imagens e Piloto Automático
+# AutoVideo AI Studio — Estúdio Multi-Nicho & Multi-Idioma 9:16 com Fooocus Colab, Consistência Visual e Piloto Automático
 
-Estúdio completo em Python para criação, renderização e agendamento automático de vídeos verticais **9:16 (`1080×1920`, >62s elegíveis à monetização)** para **YouTube Shorts**, **TikTok** e **Kwai** — com suporte a **múltiplos canais/nichos isolados** (Bíblico, Terror/Sombrio, Mistério, Autoajuda/Estoicismo ou Livre), **modo Resumir História** e geração de imagens via **Fooocus no Google Colab (GPU T4 gratuita)** com cascata de failover.
+Estúdio completo em Python para criação, localização (PT/EN/ES), renderização e agendamento automático de vídeos verticais **9:16 (`1080×1920`, >62s elegíveis à monetização)** para **YouTube Shorts**, **TikTok** e **Kwai** — com **múltiplos canais/nichos isolados**, **consistência visual de personagens (`FaceSwap` + `ImagePrompt`)**, **reaproveitamento de vídeos prontos para Inglês sem regerar imagens**, **modo Resumir História** e **Fooocus no Google Colab (GPU T4 gratuita)** com cascata de failover.
 
 > **Versão exclusivamente bíblica preservada:** a tag Git `v1.0-biblico` marca o ponto de restauração anterior à evolução multi-nicho.
 
@@ -9,27 +9,36 @@ Estúdio completo em Python para criação, renderização e agendamento automá
 ## Principais Recursos
 
 - **Interface Minimalista em 3 Abas ([`web/index.html`](web/index.html)):**
-  - **`🎬 Criar`**: alterna entre **Vídeo Único** (com *Resumir História* e *Opções avançadas* recolhidos) e **Lote Semanal (Fooocus)**.
-  - **`📅 Postagens`**: lista todos os **🎵 Pendentes no TikTok** (com botões 1-clique **🌐 TikTok Studio**, **🎵 Enviar API** e **✅ OK**) + **📋 Fila de Agendamentos** filtrável.
-  - **`⚙️ Canais & Contas`**: gerencia perfis/nichos isolados e conexões YouTube/TikTok por canal.
-- **Perfis & Nichos Isolados:**
-  - Crie quantos canais quiser pelo Painel Web (`CRIAR_VIDEO.bat`), cada um com pasta de vídeos nomeada pelo título da história, `historico.json`, `agenda.json`, `piloto_config.json` e **contas YouTube/TikTok próprias** em `profiles/<id>/`.
+  - **`🎬 Criar`**: alterna entre **🎬 Vídeo Único** (com *Resumir História* e *Opções avançadas*), **📦 Lote Semanal** (Fooocus) e **🌎 Reaproveitar p/ EN** (adaptação de idioma sem regerar imagens).
+  - **`📅 Postagens`**: lista todos os **🎵 Pendentes no TikTok** (com botões 1-clique **🌐 TikTok Studio**, **🎵 Enviar API** e **✅ OK**) + **📋 Fila de Agendamentos** filtrável + **🤖 Piloto Automático**.
+  - **`⚙️ Canais & Contas`**: gerencia perfis/nichos/idiomas isolados e conexões YouTube/TikTok (com botão **🔍 Testar conexões** ao vivo).
+- **Perfis Multi-Nicho & Multi-Idioma (`🇧🇷 pt-BR`, `🇺🇸 en-US`, `🇪🇸 es-ES`):**
+  - Crie quantos canais quiser pelo Painel Web (`CRIAR_VIDEO.bat`), cada um com idioma próprio, vozes nativas Edge-TTS, hashtags, CTAs, pasta de vídeos nomeada pelo título, `historico.json`, `agenda.json`, `piloto_config.json` e **contas YouTube/TikTok próprias** em `profiles/<id>/`.
   - O perfil padrão **`biblico` (Contos Religiosos)** preserva integralmente `output/` e `credentials/`.
   - Modelos prontos: **📖 Histórias Bíblicas**, **👻 Terror & Sombrio**, **🕵️ Mistério & Histórias Reais**, **🧠 Autoajuda & Estoicismo** e **✨ Personalizado / Livre**.
-  - Vídeos limpos sem marca d'água e com encerramento neutro (*"para mais histórias como essa"*), reutilizáveis em qualquer canal/plataforma.
+  - Vídeos limpos sem marca d'água e com encerramento neutro convidando a seguir o canal, reutilizáveis em qualquer plataforma.
+- **🌎 Reaproveitar Vídeos Prontos para Inglês (0 Imagens Regeradas — [`src/video_adapter.py`](src/video_adapter.py)):**
+  - Reutiliza as **6 ou 12 imagens já prontas** de qualquer vídeo existente, traduzindo e adaptando o roteiro 1:1 (mantendo sincronia exata cena a cena, referências bíblicas localizadas como *Atos → Acts*, gancho forte e CTA nativo), gerando nova narração Edge-TTS + legendas no idioma de destino em segundos.
+  - Suporta seleção em lote (*Só pendentes* / *Todos*), criação automática de perfil `en-US` em 1 clique (`+ 🇺🇸`), alternância automática de vozes e deduplicação via `adapted_from` em `state.json`.
+- **Consistência Visual de Personagens & Fidelidade com a Narração:**
+  - **Retrato-âncora (`visuals/character_ref.jpg`)**: gerado automaticamente (ou reutilizado se já existir na pasta) para travar rosto, cabelo/barba e roupa do protagonista em todas as cenas.
+  - **Fooocus v2 (`FaceSwap` + `ImagePrompt`)**: aplica `FaceSwap` + `ImagePrompt` no Shot 1 e usa o Shot 1 como referência de cenário (`SceneIP`) no Shot 2 da mesma cena, com pesos calibrados por estilo e failover automático (`FaceSwap` → `ImagePrompt` → `/v1/text-to-image`). Configurável via `CHARACTER_CONSISTENCY` e `FOOOCUS_CHARACTER_MODE` (`faceswap_ip` | `ip_only` | `off`).
+  - **Gemini Image Multimodal**: envia `character_ref.jpg` e o Shot 1 direto no `generate_content` quando o Google AI é usado.
+  - **Fidelidade Visual (`key_visual` + `has_protagonist`)**: cada cena define o elemento central obrigatório narrado (ex.: *arca de Noé*, *Golias*, *correntes quebrando*, *elevador*) priorizado nos primeiros tokens de atenção do CLIP para nunca sumir da imagem, e `has_protagonist: false` evita forçar o protagonista em paisagens ou cenas solo de outro personagem.
+- **Gancho Inicial de Alta Retenção (0–2,5s):**
+  - 6 fórmulas de abertura (*Choque e Contraste*, *Verdade Oculta*, *Decisão Impensável*, *Segundos Antes do Fim*, *Confronto Impossível* e *Virada Inexplicável*) com regra rígida de **6 a 11 palavras** na 1ª frase + loop de curiosidade na 2ª, banindo aberturas lentas de clima/cenário e clichês batidos de IA.
 - **Modo "Resumir História / Texto Livre":**
-  - Cole qualquer conto, resumo de livro/filme, notícia ou roteiro base no Painel Web (ou via `--source-file` no terminal) para a IA adaptar em 6 cenas cinematográficas no tom do perfil ativo.
-- **12 Imagens por Vídeo (`VISUAL_SHOTS_PER_SCENE=2`):**
-  - Cada uma das 6 cenas de narração gera 2 enquadramentos determinísticos (plano aberto + close/reação) com `character_anchor` consistente entre cenas e crossfade suave. Pode alternar entre **12 imagens** ou **6 imagens** direto no painel.
-- **Pipeline 100% Retomável (`state.json`):**
-  - Roteiros, áudios + timings de palavra (`audio/scene_XX.json`), imagens válidas e `video_final.mp4` já prontos são reaproveitados automaticamente se o Colab ou o PC cair.
+  - Cole qualquer conto, resumo de livro/filme, notícia ou roteiro base no Painel Web (ou via `--source-file` no terminal) para a IA adaptar em 6 cenas cinematográficas no tom e idioma do perfil ativo.
+- **12 Imagens por Vídeo (`VISUAL_SHOTS_PER_SCENE=2`) & Pipeline 100% Retomável (`state.json`):**
+  - Cada uma das 6 cenas gera 2 enquadramentos complementares com crossfade suave (alternável entre **12 imagens** ou **6 imagens** no painel).
+  - Roteiros, áudios + timings de palavra (`audio/scene_XX.json`), `character_ref.jpg`, imagens válidas e `video_final.mp4` já prontos são reaproveitados automaticamente se o Colab ou o PC cair.
 - **Fooocus no Google Colab (GPU T4 grátis) + Lote Semanal (`📦 Lote Semanal`):**
-  - Notebook [`fooocus_colab_api.ipynb`](fooocus_colab_api.ipynb) com ambiente isolado **Python 3.10 (`uv`)**, `--always-high-vram --all-in-fp16`, túnel `trycloudflare.com` e auto-reinício do servidor.
-  - Gere **7 a 14 vídeos inéditos de uma vez** (alternando vozes Antônio e Francisca) e já suba agendado nativamente no YouTube (`publishAt`).
+  - Notebook [`fooocus_colab_api.ipynb`](fooocus_colab_api.ipynb) com ambiente isolado **Python 3.10 (`uv`)**, `--always-normal-vram --unet-in-fp8-e5m2 --clip-in-fp8-e5m2 --vae-in-fp16`, `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`, túnel `trycloudflare.com` e auto-reinício do servidor.
+  - Gere **7 a 14 vídeos inéditos de uma vez** (alternando vozes do idioma do perfil) e já suba agendado nativamente no YouTube (`publishAt`).
 - **5 Climas de Trilha Sonora Instrumental (100% livre de direitos autorais):**
-  - `celestial` (orquestral/harpa), `terror` (drone grave frígio + batimento cardíaco + sinos sombrios), `tensao` (suspense investigativo), `calmo` (autoajuda/estoicismo) e `epico` — além de suporte a músicas próprias em `assets/music/<clima>/` ou `assets/music/`.
+  - `celestial`, `terror`, `tensao`, `calmo` e `epico` — além de suporte a músicas próprias em `assets/music/<clima>/` ou `assets/music/`.
 - **Publicação & Agendamento:**
-  - **YouTube Shorts** (YouTube Data API v3 com agendamento nativo `publishAt`), **TikTok** (Content Posting API v2 com upload em bloco único até 64 MB + fluxo 1-clique para **TikTok Studio** + lista de vídeos pendentes) e **Kwai** (pacote `kwai_pronto.txt`).
+  - **YouTube Shorts** (YouTube Data API v3 com agendamento nativo `publishAt` e `defaultLanguage` por perfil), **TikTok** (Content Posting API v2 com upload em bloco único até 64 MB + fluxo 1-clique para **TikTok Studio** + lista de vídeos pendentes) e **Kwai** (pacote `kwai_pronto.txt`).
 
 ---
 
@@ -50,10 +59,10 @@ Estúdio completo em Python para criação, renderização e agendamento automá
 ## Cascata de Imagens (Failover Automático)
 
 Ordem configurável em `VISUAL_PROVIDER_ORDER`:
-1. **`fooocus`** — Fooocus-API no Google Colab GPU T4 (`fooocus_colab_api.ipynb`, grátis e sem limite de créditos)
+1. **`fooocus`** — Fooocus-API no Google Colab GPU T4 (`fooocus_colab_api.ipynb`, grátis, com `FaceSwap` + `ImagePrompt`)
 2. **`cloudflare`** — Cloudflare Workers AI (`@cf/black-forest-labs/flux-1-schnell`)
 3. **`pollinations`** — Pollinations (`zimage` / `flux`)
-4. **`google`** — Google AI (`gemini-3.1-flash-image` / `imagen`)
+4. **`google`** — Google AI (`gemini-3.1-flash-image` multimodal com referência / `imagen`)
 5. **`huggingface`** — Hugging Face Inference Providers (`FLUX.1-schnell`)
 
 ---
@@ -76,12 +85,16 @@ Copy-Item .env.example .env
 
 ### 1. Painel Web Minimalista (Recomendado)
 Dê duplo clique em **`CRIAR_VIDEO.bat`** (abre `http://127.0.0.1:8765`):
-- Troque de canal no seletor do topo ou crie novos perfis na aba **⚙️ Canais & Contas**.
+- Troque de canal no seletor do topo ou crie novos perfis (PT/EN/ES) na aba **⚙️ Canais & Contas**.
 - Para gerar a semana inteira com **Fooocus no Colab**:
   1. Suba [`fooocus_colab_api.ipynb`](fooocus_colab_api.ipynb) no [Google Colab](https://colab.research.google.com) com **GPU T4**.
   2. Execute a Célula 1 e a Célula 2 e copie o link `https://xxxx.trycloudflare.com`.
-  3. Na aba **🎬 Criar**, selecione **📦 Lote Semanal (Fooocus)**, cole o link, clique em **🔍 Testar** e depois em **📦 GERAR SEMANA + AGENDAR**.
-- Depois abra a aba **📅 Postagens** para ver todos os vídeos prontos pendentes no TikTok e enviar via API ou agendar em 1 clique no **TikTok Studio**.
+  3. Na aba **🎬 Criar**, selecione **📦 Lote Semanal**, cole o link, clique em **🔍 Testar** e depois em **📦 GERAR SEMANA + AGENDAR**.
+- Para **reaproveitar seus vídeos já prontos em Inglês** (sem gastar GPU nem regerar imagens):
+  1. Na aba **🎬 Criar**, clique em **🌎 Reaproveitar p/ EN** (ou clique em **🌎 Adaptar p/ EN** abaixo do player).
+  2. Selecione o canal de origem e o canal de destino em Inglês (ou clique em **`+ 🇺🇸`** para criar automaticamente).
+  3. Marque os vídeos pendentes e clique em **🌎 ADAPTAR SELECIONADOS (SEM REGERAR IMAGENS)**.
+- Abra a aba **📅 Postagens** para ver todos os vídeos pendentes no TikTok e enviar via API ou agendar em 1 clique no **TikTok Studio**.
 
 ### 2. Piloto Automático em Segundo Plano
 - **`PILOTO_AUTOMATICO.bat`**: mantém o agendador ativo em segundo plano para todos os perfis configurados.
@@ -103,6 +116,8 @@ Dê duplo clique em **`CRIAR_VIDEO.bat`** (abre `http://127.0.0.1:8765`):
 ---
 
 ## Testes Automatizados
+
+24 testes unitários sem rede cobrindo pipeline retomável, perfis multi-nicho/multi-idioma, consistência visual (`character_ref.jpg`, `FaceSwap`/`ImagePrompt`, `key_visual`, gancho inicial) e adaptação de vídeos para Inglês:
 
 ```powershell
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
