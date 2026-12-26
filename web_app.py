@@ -17,6 +17,7 @@ from src.batch_generator import (
     BatchJobState,
     build_weekly_slots,
     run_weekly_batch,
+    update_env_comfyui_settings,
     update_env_fooocus_settings,
 )
 from src.config import AppConfig
@@ -59,6 +60,7 @@ from src.scheduler import (
     list_pending_tiktok_videos,
     mark_folder_platform_done,
     mark_platform_done,
+    publish_folder_to_youtube,
     publish_schedule_item,
     save_autopilot_config,
 )
@@ -70,7 +72,7 @@ from src.video_adapter import (
     list_adaptable_videos,
     run_adapt_batch,
 )
-from src.visual_generator import test_fooocus_connection
+from src.visual_generator import test_comfyui_connection, test_fooocus_connection
 from src.visual_shots import clamp_shots_per_scene
 
 
@@ -209,6 +211,15 @@ def _list_recent_videos(profile_id: str | None = None) -> list[dict[str, Any]]:
     out_dir = prof.output_dir
     if not out_dir.exists():
         return []
+    yt_by_folder: dict[str, dict[str, Any]] = {}
+    try:
+        for ag in list_agenda(profile_id=prof.id):
+            f_name = str(ag.get("folder") or "").strip()
+            yt_info = (ag.get("results") or {}).get("youtube") or {}
+            if f_name and yt_info.get("ok"):
+                yt_by_folder[f_name] = yt_info
+    except Exception:
+        pass
     videos: list[dict[str, Any]] = []
     for folder in sorted(out_dir.iterdir(), key=lambda p: p.name, reverse=True):
         if not folder.is_dir():
@@ -231,6 +242,7 @@ def _list_recent_videos(profile_id: str | None = None) -> list[dict[str, Any]]:
                 pass
         rel_url = f"/profile-output/{urllib.parse.quote(prof.id)}/{urllib.parse.quote(folder.name)}/video_final.mp4"
         kwai_caption = f"{title}\n\n{description}\n\n{' '.join(hashtags)} #kwai".strip()
+        yt_meta = yt_by_folder.get(folder.name) or {}
         videos.append(
             {
                 "profile_id": prof.id,
@@ -242,6 +254,8 @@ def _list_recent_videos(profile_id: str | None = None) -> list[dict[str, Any]]:
                 "url": rel_url,
                 "size_mb": round(mp4.stat().st_size / (1024 * 1024), 2),
                 "abs_path": str(mp4.resolve()),
+                "youtube_ok": bool(yt_meta.get("ok")),
+                "youtube_url": str(yt_meta.get("url") or ""),
             }
         )
         if len(videos) >= 20:
@@ -274,6 +288,25 @@ def _run_generation_thread(params: dict[str, Any]) -> None:
             config.visual_shots_per_scene = clamp_shots_per_scene(
                 params.get("visual_shots_per_scene"), default=config.visual_shots_per_scene
             )
+
+        if "comfyui_url" in params:
+            comfyui_url = str(params.get("comfyui_url") or "").strip().rstrip("/")
+            config.comfyui_api_url = comfyui_url
+            if comfyui_url:
+                if params.get("comfyui_steps") is not None:
+                    config.comfyui_steps = max(1, min(30, int(params.get("comfyui_steps") or 4)))
+                if "comfyui" not in config.visual_provider_order:
+                    config.visual_provider_order = ["comfyui", *config.visual_provider_order]
+
+        if "fooocus_url" in params:
+            fooocus_url = str(params.get("fooocus_url") or "").strip().rstrip("/")
+            config.fooocus_api_url = fooocus_url
+            if fooocus_url:
+                fooocus_perf = str(params.get("fooocus_performance") or config.fooocus_performance or "Speed").strip()
+                if fooocus_perf in ("Speed", "Quality", "Extreme Speed"):
+                    config.fooocus_performance = fooocus_perf
+                if "fooocus" not in config.visual_provider_order:
+                    config.visual_provider_order = ["fooocus", *config.visual_provider_order]
 
         topic = str(params.get("topic") or "").strip() or None
         source_text = str(params.get("source_text") or "").strip() or None
@@ -446,6 +479,17 @@ class StudioHandler(BaseHTTPRequestHandler):
             self._send_json(get_autopilot_config(profile_id=profile_id))
             return
 
+        if path == "/api/comfyui":
+            cfg = AppConfig.from_env(ROOT_DIR / ".env")
+            self._send_json(
+                {
+                    "comfyui_api_url": cfg.comfyui_api_url,
+                    "comfyui_steps": cfg.comfyui_steps,
+                    "comfyui_unet_name": cfg.comfyui_unet_name,
+                }
+            )
+            return
+
         if path == "/api/fooocus":
             cfg = AppConfig.from_env(ROOT_DIR / ".env")
             self._send_json({"fooocus_api_url": cfg.fooocus_api_url, "fooocus_performance": cfg.fooocus_performance})
@@ -547,6 +591,20 @@ class StudioHandler(BaseHTTPRequestHandler):
             try:
                 self._send_json(_delete_video_folder(str(payload.get("folder") or ""), profile_id=profile_id))
             except Exception as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            return
+
+        if self.path == "/api/videos/publish-youtube":
+            try:
+                res = publish_folder_to_youtube(
+                    folder=str(payload.get("folder") or ""),
+                    profile_id=profile_id,
+                    privacy_status=str(payload.get("privacy_status") or "public"),
+                )
+                JOB.log_only(f"▶ Vídeo avulso publicado no YouTube: {res.get('title')} ({res.get('url') or 'OK'})")
+                self._send_json(res)
+            except Exception as exc:
+                JOB.log_only(f"❌ Erro ao postar vídeo avulso no YouTube: {exc}")
                 self._send_json({"error": str(exc)}, status=400)
             return
 
@@ -677,6 +735,26 @@ class StudioHandler(BaseHTTPRequestHandler):
             if plat in ("all", "tiktok"):
                 out["tiktok"] = verify_tiktok_connection(credentials_dir=prof.credentials_dir)
             self._send_json(out)
+            return
+
+        if self.path == "/api/comfyui/save":
+            try:
+                self._send_json(
+                    update_env_comfyui_settings(
+                        ROOT_DIR / ".env",
+                        str(payload.get("url") or ""),
+                        int(payload.get("steps") or 4),
+                    )
+                )
+            except Exception as exc:
+                self._send_json({"error": str(exc)}, status=400)
+            return
+
+        if self.path == "/api/comfyui/test":
+            try:
+                self._send_json(test_comfyui_connection(str(payload.get("url") or "")))
+            except Exception as exc:
+                self._send_json({"ok": False, "message": f"Erro interno ao testar ComfyUI: {exc}"}, status=200)
             return
 
         if self.path == "/api/fooocus/save":

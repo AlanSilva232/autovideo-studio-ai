@@ -36,6 +36,8 @@ def _make_pt_script() -> VideoScript:
         visual_style="3d: pixar style",
         bible_reference="Atos 16:25-34",
         character_anchor="40-year-old apostle Paul with dark beard in earth-brown wool cloak",
+        hook_formula="Virada Inexplicável",
+        opening_hook="À meia-noite todas as correntes caíram juntas.",
         scenes=[
             Scene(
                 index=i,
@@ -61,21 +63,29 @@ class VideoAdapterTest(unittest.TestCase):
             "description": "How praise shattered iron chains at midnight.",
             "hashtags": ["biblestories", "#shorts"],
             "scenes": [
-                {"index": i, "narration": f"English narration for scene {i}."}
-                for i in range(1, 7)
+                {
+                    "index": 1,
+                    "narration": "Every prison chain fell open at midnight. The Roman guard woke up to an impossible silence.",
+                },
+                *[
+                    {"index": i, "narration": f"English narration for scene {i}."}
+                    for i in range(2, 7)
+                ],
             ],
         }
         out = _parse_translated_script(src, translated_json, cfg)
         self.assertEqual(out.title, "Midnight Miracle in a Roman Prison")
         self.assertEqual(out.bible_reference, "Acts 16:25-34")
         self.assertEqual(out.character_anchor, src.character_anchor)
+        self.assertEqual(out.hook_formula, "Virada Inexplicável")
+        self.assertEqual(out.opening_hook, "Every prison chain fell open at midnight.")
         self.assertEqual(out.hashtags, ["#biblestories", "#shorts"])
         self.assertEqual(len(out.scenes), 6)
         for orig, new in zip(src.scenes, out.scenes):
             self.assertEqual(new.image_prompt, orig.image_prompt)
             self.assertEqual(new.stock_query, orig.stock_query)
             self.assertEqual(new.has_protagonist, orig.has_protagonist)
-            self.assertIn("English narration", new.narration)
+            self.assertTrue(bool(new.narration))
 
         # Se a tradução devolver quantidade errada de cenas, falha claramente
         bad_json = dict(translated_json, scenes=[{"index": 1, "narration": "Only one"}])

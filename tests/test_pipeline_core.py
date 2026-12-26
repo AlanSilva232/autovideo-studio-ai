@@ -232,5 +232,114 @@ class AgendaDedupeTest(unittest.TestCase):
             self.assertEqual(items[0]["folder"], "lote_20261214_1200_daniel-e-os-leoes")
 
 
+class OpeningFrameTest(unittest.TestCase):
+    def test_video_opens_without_black_screen_at_frame_zero(self) -> None:
+        import wave
+        import numpy as np
+        from PIL import Image
+        from moviepy import VideoFileClip
+        from src.config import AppConfig
+        from src.video_composer import compose_video
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            img_path = tmp_path / "scene_01_shot_01.jpg"
+            Image.new("RGB", (360, 640), color=(235, 195, 110)).save(img_path, format="JPEG", quality=92)
+
+            wav_path = tmp_path / "scene_01.wav"
+            with wave.open(str(wav_path), "wb") as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(22050)
+                wf.writeframes(b"\x00\x00" * 22050)
+
+            cfg = AppConfig.from_env()
+            cfg.video_width = 180
+            cfg.video_height = 320
+            cfg.video_fps = 12
+            cfg.music_enabled = False
+            cfg.show_top_badge = False
+            cfg.show_watermark = False
+
+            out_mp4 = tmp_path / "video_final.mp4"
+            out_srt = tmp_path / "legendas.srt"
+            compose_video(
+                scene_assets=[SceneAsset(scene_index=1, shot_index=1, media_path=img_path, media_type="image", provider="test")],
+                scene_audios=[SceneAudio(scene_index=1, audio_path=wav_path, duration=1.0)],
+                output_video_path=out_mp4,
+                srt_output_path=out_srt,
+                config=cfg,
+            )
+
+            clip = VideoFileClip(str(out_mp4))
+            try:
+                first_frame = clip.get_frame(0.0)
+                top_half_mean = float(np.mean(first_frame[: first_frame.shape[0] // 2]))
+                self.assertGreater(top_half_mean, 120.0, "Frame 0 não deve começar em tela preta.")
+            finally:
+                clip.close()
+
+
+class StandaloneYouTubePublishTest(unittest.TestCase):
+    def test_publish_folder_to_youtube_uploads_and_records_agenda(self) -> None:
+        from unittest import mock
+        from src.profiles import ChannelProfile
+        from src.scheduler import publish_folder_to_youtube
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            out_dir = tmp_path / "output"
+            folder = out_dir / "20261220_avulso_ester"
+            folder.mkdir(parents=True)
+            (folder / "video_final.mp4").write_bytes(b"fake-mp4")
+            (folder / "script.json").write_text(
+                json.dumps(
+                    {
+                        "topic": "Ester",
+                        "title": "A Coragem de Ester",
+                        "description": "Ester diante do rei.",
+                        "hashtags": ["#biblia", "#shorts"],
+                        "bible_reference": "Ester 5:1-2",
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            ag_path = tmp_path / "agenda.json"
+            ap_path = tmp_path / "autopilot.json"
+            cred_dir = tmp_path / "creds"
+            prof = ChannelProfile(id="biblico", name="Canal Teste", language="pt-BR")
+
+            fake_upload = mock.Mock(
+                return_value={
+                    "ok": True,
+                    "video_id": "yt12345",
+                    "url": "https://youtube.com/shorts/yt12345",
+                    "scheduled_natively": False,
+                    "publish_at": "",
+                }
+            )
+            with (
+                mock.patch("src.scheduler._resolve_profile_ctx", return_value=(prof, out_dir, ag_path, ap_path, cred_dir)),
+                mock.patch("src.publishers.youtube_publisher.upload_to_youtube", fake_upload),
+            ):
+                res = publish_folder_to_youtube("20261220_avulso_ester", profile_id="biblico")
+
+            self.assertTrue(res["ok"])
+            self.assertEqual(res["video_id"], "yt12345")
+            self.assertEqual(res["url"], "https://youtube.com/shorts/yt12345")
+            fake_upload.assert_called_once()
+            self.assertEqual(fake_upload.call_args.kwargs["title"], "A Coragem de Ester")
+            self.assertEqual(fake_upload.call_args.kwargs["default_language"], "pt-BR")
+
+            saved = json.loads(ag_path.read_text(encoding="utf-8"))
+            self.assertEqual(len(saved), 1)
+            self.assertEqual(saved[0]["folder"], "20261220_avulso_ester")
+            self.assertTrue(saved[0]["results"]["youtube"]["ok"])
+
+            with self.assertRaises(ValueError):
+                publish_folder_to_youtube("../evil", profile_id="biblico")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -89,6 +89,8 @@ def script_to_dict(script: VideoScript, style_key: str = "") -> dict[str, Any]:
         "bible_reference": script.bible_reference,
         "character_anchor": script.character_anchor,
         "narrative_angle": script.narrative_angle,
+        "hook_formula": script.hook_formula,
+        "opening_hook": script.opening_hook,
         "style": style_key,
         "description": script.description,
         "hashtags": script.hashtags,
@@ -101,6 +103,10 @@ def script_to_dict(script: VideoScript, style_key: str = "") -> dict[str, Any]:
                 "stock_query": s.stock_query,
                 "has_protagonist": bool(s.has_protagonist),
                 "key_visual": s.key_visual,
+                "scene_subjects": list(s.scene_subjects or []),
+                "scene_action": s.scene_action,
+                "scene_setting": s.scene_setting,
+                "must_not_show": list(s.must_not_show or []),
             }
             for s in script.scenes
         ],
@@ -127,6 +133,10 @@ def load_script_json(path: Path) -> VideoScript | None:
                     else (pos < total_raw if total_raw >= 6 else True)
                 ),
                 key_visual=str(item.get("key_visual") or "").strip(),
+                scene_subjects=[str(x).strip() for x in (item.get("scene_subjects") or []) if str(x).strip()],
+                scene_action=str(item.get("scene_action") or "").strip(),
+                scene_setting=str(item.get("scene_setting") or "").strip(),
+                must_not_show=[str(x).strip() for x in (item.get("must_not_show") or []) if str(x).strip()],
             )
             for pos, item in enumerate(raw_scenes, start=1)
         ]
@@ -141,6 +151,8 @@ def load_script_json(path: Path) -> VideoScript | None:
             bible_reference=str(data.get("bible_reference") or ""),
             character_anchor=str(data.get("character_anchor") or ""),
             narrative_angle=str(data.get("narrative_angle") or ""),
+            hook_formula=str(data.get("hook_formula") or ""),
+            opening_hook=str(data.get("opening_hook") or ""),
             scenes=scenes,
         )
     except Exception:
@@ -341,6 +353,8 @@ def run_video_pipeline(
                 bible_reference=script.bible_reference,
                 style=style_preset.key,
                 video_path=final_video_path.resolve(),
+                hook_formula=script.hook_formula,
+                opening_hook=script.opening_hook,
             )
             state = load_state(project_dir)
             state["history_recorded"] = True
@@ -477,6 +491,8 @@ def run_video_pipeline(
                 bible_reference=script.bible_reference,
                 style=style_preset.key,
                 video_path=final_video_path.resolve(),
+                hook_formula=script.hook_formula,
+                opening_hook=script.opening_hook,
             )
             state = load_state(project_dir)
             state["history_recorded"] = True

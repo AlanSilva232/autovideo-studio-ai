@@ -68,6 +68,42 @@ def update_env_fooocus_settings(
     return {"fooocus_api_url": clean_url, "fooocus_performance": clean_perf}
 
 
+def update_env_comfyui_settings(
+    env_path: Path,
+    comfyui_url: str,
+    steps: int = 4,
+) -> dict[str, Any]:
+    """Salva COMFYUI_API_URL e COMFYUI_STEPS no .env sem perder outras chaves e atualiza os.environ."""
+    clean_url = (comfyui_url or "").strip().rstrip("/")
+    clean_steps = max(1, min(30, int(steps or 4)))
+
+    os.environ["COMFYUI_API_URL"] = clean_url
+    os.environ["COMFYUI_STEPS"] = str(clean_steps)
+
+    lines: list[str] = []
+    if env_path.exists():
+        lines = env_path.read_text(encoding="utf-8").splitlines()
+
+    def _upsert(entries: list[str], key: str, value: str) -> list[str]:
+        prefix = f"{key}="
+        replaced = False
+        out: list[str] = []
+        for line in entries:
+            if line.strip().startswith(prefix):
+                out.append(f"{key}={value}")
+                replaced = True
+            else:
+                out.append(line)
+        if not replaced:
+            out.append(f"{key}={value}")
+        return out
+
+    lines = _upsert(lines, "COMFYUI_API_URL", clean_url)
+    lines = _upsert(lines, "COMFYUI_STEPS", str(clean_steps))
+    env_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return {"comfyui_api_url": clean_url, "comfyui_steps": clean_steps}
+
+
 def build_weekly_slots(
     start_date_str: str | None,
     days: int,
@@ -284,6 +320,8 @@ def run_weekly_batch(
         music_enabled = bool(params.get("music", True))
         shots_per_scene = clamp_shots_per_scene(params.get("visual_shots_per_scene"), default=2)
         schedule_yt_now = bool(params.get("schedule_youtube_now", True))
+        comfyui_url = str(params.get("comfyui_url") or "").strip().rstrip("/")
+        comfyui_steps = max(1, min(30, int(params.get("comfyui_steps") or 4)))
         fooocus_url = str(params.get("fooocus_url") or "").strip().rstrip("/")
         fooocus_perf = str(params.get("fooocus_performance") or "Speed").strip()
         offline_mode = bool(params.get("offline", False))
@@ -318,6 +356,12 @@ def run_weekly_batch(
                 app_cfg.visual_style = ROTATION_STYLES[(idx - 1) % len(ROTATION_STYLES)]
             elif style_choice in VISUAL_STYLES:
                 app_cfg.visual_style = style_choice
+
+            if comfyui_url:
+                app_cfg.comfyui_api_url = comfyui_url
+                app_cfg.comfyui_steps = comfyui_steps
+                if "comfyui" not in app_cfg.visual_provider_order:
+                    app_cfg.visual_provider_order = ["comfyui", *app_cfg.visual_provider_order]
 
             if fooocus_url:
                 app_cfg.fooocus_api_url = fooocus_url

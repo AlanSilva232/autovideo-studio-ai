@@ -13,7 +13,7 @@ except ModuleNotFoundError:  # permite importar/testar a config sem dependência
         return False
 
 
-DEFAULT_VISUAL_CASCADE = ["fooocus", "cloudflare", "pollinations", "google", "huggingface"]
+DEFAULT_VISUAL_CASCADE = ["comfyui", "fooocus", "cloudflare", "pollinations", "google", "huggingface"]
 
 
 @dataclass
@@ -78,8 +78,15 @@ class AppConfig:
     caption_font_size: int
     output_dir: Path
     visual_shots_per_scene: int = 2
-    character_consistency: bool = True
-    fooocus_character_mode: str = "faceswap_ip"  # faceswap_ip | ip_only | off
+    # Consistência por imagem de referência (desativada por padrão: geração direta por prompt de cena)
+    character_consistency: bool = False
+    fooocus_character_mode: str = "off"  # off | ip_only | faceswap_ip
+    # ComfyUI (Google Colab T4 grátis com FLUX.1-schnell GGUF ou servidor local)
+    comfyui_api_url: str = ""
+    comfyui_unet_name: str = "flux1-schnell-Q4_K_S.gguf"
+    comfyui_steps: int = 4
+    comfyui_width: int = 768
+    comfyui_height: int = 1344
     # Multi-Nicho / Perfil ativo (padrão mantém compatibilidade 100% com o canal bíblico)
     profile_id: str = "biblico"
     language: str = "pt-BR"
@@ -108,11 +115,11 @@ class AppConfig:
         music_flag = os.getenv("MUSIC_ENABLED", "true").strip().lower()
         music_enabled = music_flag not in ("0", "false", "no", "off", "nao")
 
-        char_consistency_flag = os.getenv("CHARACTER_CONSISTENCY", "true").strip().lower()
-        character_consistency = char_consistency_flag not in ("0", "false", "no", "off", "nao")
-        fooocus_char_mode = os.getenv("FOOOCUS_CHARACTER_MODE", "faceswap_ip").strip().lower()
+        char_consistency_flag = os.getenv("CHARACTER_CONSISTENCY", "false").strip().lower()
+        character_consistency = char_consistency_flag in ("1", "true", "yes", "on", "sim")
+        fooocus_char_mode = os.getenv("FOOOCUS_CHARACTER_MODE", "off").strip().lower()
         if fooocus_char_mode not in ("faceswap_ip", "ip_only", "off"):
-            fooocus_char_mode = "faceswap_ip"
+            fooocus_char_mode = "off"
 
         return cls(
             llm_provider=os.getenv("LLM_PROVIDER", "auto").strip().lower(),
@@ -126,6 +133,11 @@ class AppConfig:
             visual_shots_per_scene=clamp_shots_per_scene(os.getenv("VISUAL_SHOTS_PER_SCENE", "2")),
             character_consistency=character_consistency,
             fooocus_character_mode=fooocus_char_mode,
+            comfyui_api_url=os.getenv("COMFYUI_API_URL", "").strip().rstrip("/"),
+            comfyui_unet_name=os.getenv("COMFYUI_UNET_NAME", "flux1-schnell-Q4_K_S.gguf").strip() or "flux1-schnell-Q4_K_S.gguf",
+            comfyui_steps=max(1, min(30, int(os.getenv("COMFYUI_STEPS", "4") or "4"))),
+            comfyui_width=max(512, min(1536, int(os.getenv("COMFYUI_WIDTH", "768") or "768"))),
+            comfyui_height=max(512, min(1536, int(os.getenv("COMFYUI_HEIGHT", "1344") or "1344"))),
             fooocus_api_url=os.getenv("FOOOCUS_API_URL", "").strip().rstrip("/"),
             fooocus_performance=os.getenv("FOOOCUS_PERFORMANCE", "Speed").strip(),
             google_image_model=os.getenv("GOOGLE_IMAGE_MODEL", "gemini-3.1-flash-image").strip(),
@@ -174,6 +186,8 @@ class AppConfig:
         return "pollinations"
 
     def is_visual_provider_configured(self, provider: str) -> bool:
+        if provider == "comfyui":
+            return bool(self.comfyui_api_url)
         if provider == "fooocus":
             return bool(self.fooocus_api_url)
         if provider == "google":
@@ -190,13 +204,16 @@ class AppConfig:
 
     def resolve_visual_cascade(self) -> list[str]:
         """Retorna a lista ordenada de provedores visuais a tentar (com failover automático)."""
+        order = list(self.visual_provider_order)
+        if self.comfyui_api_url and "comfyui" not in order:
+            order.insert(0, "comfyui")
         if self.visual_provider != "auto":
             if self.visual_provider == "hybrid":
                 return ["pexels", "cloudflare", "pollinations", "google", "huggingface"]
-            rest = [p for p in self.visual_provider_order if p != self.visual_provider]
+            rest = [p for p in order if p != self.visual_provider]
             return [self.visual_provider, *[p for p in rest if self.is_visual_provider_configured(p)]]
 
-        configured = [p for p in self.visual_provider_order if self.is_visual_provider_configured(p)]
+        configured = [p for p in order if self.is_visual_provider_configured(p)]
         if not configured:
             return ["pollinations"]
         return configured

@@ -310,7 +310,6 @@ def compose_video(
     music_sources: list[AudioFileClip] = []
 
     crossfade_s = 0.35
-    fade_in_s = 0.35
     fade_out_s = 0.90
     pause_s = max(0.0, config.scene_pause_seconds)
     end_hold_s = 1.6 if config.music_enabled else 0.55
@@ -406,10 +405,9 @@ def compose_video(
             else:
                 frame = frame.copy()
 
-            # Fade-in inicial e fade-out final leves
-            if t < fade_in_s:
-                frame = (frame * np.float32(t / fade_in_s)).astype(np.uint8)
-            elif t > total_duration - fade_out_s:
+            # Sem fade-in preto na abertura (frame 0 já abre 100% visível na cena inicial,
+            # evitando tela preta no gancho e garantindo miniatura/capa limpa); mantém só fade-out final.
+            if t > total_duration - fade_out_s:
                 rem = max(0.0, (total_duration - t) / fade_out_s)
                 frame = (frame * np.float32(rem)).astype(np.uint8)
 
@@ -459,12 +457,15 @@ def compose_video(
         output_video_path.parent.mkdir(parents=True, exist_ok=True)
 
         render_logger = _MoviePyRenderLogger(on_render_progress) if on_render_progress else None
+        temp_audio_path = output_video_path.with_name(f".{output_video_path.stem}_tmp_audio.m4a")
         final_video.write_videofile(
             str(output_video_path),
             fps=config.video_fps,
             codec="libx264",
             audio_codec="aac",
             audio_bitrate="192k",
+            temp_audiofile=str(temp_audio_path),
+            remove_temp=True,
             preset="superfast",
             threads=4,
             ffmpeg_params=["-crf", "24", "-pix_fmt", "yuv420p", "-movflags", "+faststart"],

@@ -160,6 +160,7 @@
 
           <label for="singleStyle">Estilo visual</label>
           <select id="singleStyle">
+            <option value="stickman_2d">Cartoon 2D Stickman (Cabeça Branca)</option>
             <option value="3d">3D Pixar / Disney</option>
             <option value="3d_sombrio">3D Sombrio (Coraline / Dark)</option>
             <option value="terror_gotico">Terror Gótico / Dark Fantasy</option>
@@ -168,6 +169,22 @@
             <option value="realista">Cinema Realista</option>
             <option value="pintura">Pintura Épica</option>
           </select>
+
+          <label for="singleComfyUrl">Link do ComfyUI Colab (<code>comfyui_colab_api.ipynb</code> — FLUX.1-schnell GGUF)</label>
+          <div style="display:flex;gap:6px;">
+            <input id="singleComfyUrl" type="text" placeholder="https://xxxx.trycloudflare.com" style="flex:1;" oninput="syncComfyInputs('single')" />
+            <button type="button" class="btn" onclick="saveComfyConfig('single')">💾</button>
+            <button type="button" id="singleComfyTestBtn" class="btn" onclick="testComfy('single')">🔍 Testar</button>
+          </div>
+          <div id="singleComfyStatus" class="muted" style="margin-top:5px;"></div>
+
+          <label for="singleFooocusUrl">Link do Fooocus Colab (alternativa SDXL — opcional)</label>
+          <div style="display:flex;gap:6px;">
+            <input id="singleFooocusUrl" type="text" placeholder="https://xxxx.trycloudflare.com" style="flex:1;" oninput="syncFooocusInputs('single')" />
+            <button type="button" class="btn" onclick="saveFooocusConfig('single')">💾</button>
+            <button type="button" id="singleFooocusTestBtn" class="btn" onclick="testFooocus('single')">🔍 Testar</button>
+          </div>
+          <div id="singleFooocusStatus" class="muted" style="margin-top:5px;"></div>
 
           <details>
             <summary>📝 Resumir história / texto livre (opcional)</summary>
@@ -213,6 +230,24 @@
                 </select>
               </div>
             </div>
+            <div class="row">
+              <div>
+                <label for="singleComfySteps">Steps ComfyUI (FLUX)</label>
+                <select id="singleComfySteps" onchange="syncComfyInputs('single')">
+                  <option value="4" selected>4 steps (Padrão FLUX schnell)</option>
+                  <option value="6">6 steps (Mais detalhe)</option>
+                  <option value="8">8 steps (Máximo)</option>
+                </select>
+              </div>
+              <div>
+                <label for="singleFooocusPerf">Velocidade Fooocus</label>
+                <select id="singleFooocusPerf" onchange="syncFooocusInputs('single')">
+                  <option value="Speed" selected>Speed (Recomendado)</option>
+                  <option value="Extreme Speed">Extreme Speed (Mais rápido)</option>
+                  <option value="Quality">Quality</option>
+                </select>
+              </div>
+            </div>
             <label class="check"><input id="music" type="checkbox" checked /> Incluir trilha sonora de fundo</label>
           </details>
 
@@ -223,13 +258,21 @@
           <div class="logs" id="logs">Aguardando...</div>
         </div>
 
-        <!-- MODO LOTE SEMANAL (FOOOCUS) -->
+        <!-- MODO LOTE SEMANAL (COMFYUI / FOOOCUS) -->
         <div id="createBatchBox" style="display:none;">
-          <label for="fooocusUrl">Link do Fooocus Colab (<code>fooocus_colab_api.ipynb</code>)</label>
+          <label for="comfyUrl">Link do ComfyUI Colab (<code>comfyui_colab_api.ipynb</code> — FLUX.1-schnell GGUF)</label>
           <div style="display:flex;gap:6px;">
-            <input id="fooocusUrl" type="text" placeholder="https://xxxx.trycloudflare.com" style="flex:1;" />
-            <button class="btn" onclick="saveFooocusConfig()">💾</button>
-            <button id="fooocusTestBtn" class="btn" onclick="testFooocus()">🔍 Testar</button>
+            <input id="comfyUrl" type="text" placeholder="https://xxxx.trycloudflare.com" style="flex:1;" oninput="syncComfyInputs('batch')" />
+            <button type="button" class="btn" onclick="saveComfyConfig('batch')">💾</button>
+            <button type="button" id="comfyTestBtn" class="btn" onclick="testComfy('batch')">🔍 Testar</button>
+          </div>
+          <div id="comfyStatus" class="muted" style="margin-top:5px;"></div>
+
+          <label for="fooocusUrl">Link do Fooocus Colab (<code>fooocus_colab_api.ipynb</code> — alternativa SDXL)</label>
+          <div style="display:flex;gap:6px;">
+            <input id="fooocusUrl" type="text" placeholder="https://xxxx.trycloudflare.com" style="flex:1;" oninput="syncFooocusInputs('batch')" />
+            <button type="button" class="btn" onclick="saveFooocusConfig('batch')">💾</button>
+            <button type="button" id="fooocusTestBtn" class="btn" onclick="testFooocus('batch')">🔍 Testar</button>
           </div>
           <div id="fooocusStatus" class="muted" style="margin-top:5px;"></div>
 
@@ -252,6 +295,7 @@
             <div>
               <label for="batchStyle">Estilo visual</label>
               <select id="batchStyle">
+                <option value="stickman_2d">Cartoon 2D Stickman (Cabeça Branca)</option>
                 <option value="3d">3D Pixar / Disney</option>
                 <option value="3d_sombrio">3D Sombrio (Coraline)</option>
                 <option value="terror_gotico">Terror Gótico</option>
@@ -276,7 +320,7 @@
             <div class="row">
               <div>
                 <label for="fooocusPerf">Velocidade Fooocus</label>
-                <select id="fooocusPerf">
+                <select id="fooocusPerf" onchange="syncFooocusInputs('batch')">
                   <option value="Speed" selected>Speed (Recomendado)</option>
                   <option value="Extreme Speed">Extreme Speed</option>
                   <option value="Quality">Quality</option>
@@ -371,6 +415,7 @@
         <video id="player" controls playsinline></video>
         <div id="videoMeta" class="muted" style="margin-top:8px;text-align:center;">O vídeo pronto aparecerá aqui</div>
         <div id="videoActions" style="display:none;gap:6px;margin-top:10px;flex-wrap:wrap;justify-content:center;">
+          <button id="btnPostYt" class="btn btn-gold" onclick="publishCurrentToYouTube()">▶ Postar no YouTube</button>
           <button class="btn" onclick="openCurrentFolder()">📂 Pasta</button>
           <button class="btn" onclick="copyCaptionCurrent()">📋 Legenda</button>
           <button class="btn" onclick="openTikTokStudioCurrent()">🌐 TikTok Studio</button>
@@ -441,6 +486,7 @@
             <div>
               <label for="pilotStyle">Estilo</label>
               <select id="pilotStyle">
+                <option value="stickman_2d">Cartoon 2D Stickman</option>
                 <option value="3d">3D Pixar</option>
                 <option value="3d_sombrio">3D Sombrio</option>
                 <option value="terror_gotico">Terror Gótico</option>
@@ -540,6 +586,7 @@
           <div>
             <label for="profStyle">Estilo visual padrão</label>
             <select id="profStyle">
+              <option value="stickman_2d">Cartoon 2D Stickman (Cabeça Branca)</option>
               <option value="3d">3D Pixar / Disney</option>
               <option value="3d_sombrio">3D Sombrio (Coraline)</option>
               <option value="terror_gotico">Terror Gótico</option>
@@ -852,12 +899,30 @@
   }
 
   // --- VÍDEOS & PLAYER ---
+  function updateCurrentYtButton() {
+    const btn = document.getElementById("btnPostYt");
+    if (!btn || !currentVideo) return;
+    btn.disabled = false;
+    if (currentVideo.youtube_ok) {
+      btn.textContent = currentVideo.youtube_url ? "✅ Ver no YouTube" : "✅ Postado no YT";
+      btn.className = "btn";
+      btn.style.borderColor = "#2a6a3c";
+      btn.style.color = "#89e09d";
+    } else {
+      btn.textContent = "▶ Postar no YouTube";
+      btn.className = "btn btn-gold";
+      btn.style.borderColor = "";
+      btn.style.color = "";
+    }
+  }
+
   function showVideo(item) {
     if (!item || !item.url) return;
     currentVideo = item;
     document.getElementById("player").src = item.url + "?t=" + Date.now();
     document.getElementById("videoMeta").innerHTML = `<strong style="color:var(--gold);">${item.title || item.folder}</strong>`;
     document.getElementById("videoActions").style.display = "flex";
+    updateCurrentYtButton();
   }
 
   async function loadVideos() {
@@ -876,15 +941,77 @@
       document.getElementById("videoActions").style.display = "none";
       return;
     }
-    box.innerHTML = allVideos.slice(0, 10).map(v => `
+    box.innerHTML = allVideos.slice(0, 10).map(v => {
+      const ytBtn = v.youtube_ok
+        ? (v.youtube_url
+            ? `<a class="badge b-ok" style="text-decoration:none;" href="${v.youtube_url}" target="_blank" onclick="event.stopPropagation()">✅ YT</a>`
+            : `<span class="badge b-ok">✅ YT</span>`)
+        : `<button class="btn" style="padding:4px 8px;font-size:11.5px;border-color:#7d2a2a;color:#ff9b9b;" title="Postar este vídeo agora no YouTube Shorts" onclick='publishVideoToYouTube(event, ${JSON.stringify(v.folder)}, ${JSON.stringify(v.title)}, this)'>▶ YT</button>`;
+      return `
       <div class="list-item" style="cursor:pointer;" onclick='showVideo(${JSON.stringify(v).replace(/'/g, "&apos;")})'>
         <div style="flex:1;min-width:140px;">
           <div style="font-size:12.5px;font-weight:600;">${v.title}</div>
           <div class="muted">${v.size_mb} MB${v.bible_reference ? " · " + v.bible_reference : ""}</div>
         </div>
-        <button class="btn btn-danger" style="padding:4px 7px;" onclick='deleteVideo(event, ${JSON.stringify(v.folder)}, ${JSON.stringify(v.title)})'>🗑️</button>
-      </div>`).join("");
-    if (!currentVideo || !allVideos.some(v => v.folder === currentVideo.folder)) showVideo(allVideos[0]);
+        <div style="display:flex;gap:5px;align-items:center;">
+          ${ytBtn}
+          <button class="btn btn-danger" style="padding:4px 7px;" onclick='deleteVideo(event, ${JSON.stringify(v.folder)}, ${JSON.stringify(v.title)})'>🗑️</button>
+        </div>
+      </div>`;
+    }).join("");
+    if (!currentVideo || !allVideos.some(v => v.folder === currentVideo.folder)) {
+      showVideo(allVideos[0]);
+    } else {
+      const fresh = allVideos.find(v => v.folder === currentVideo.folder);
+      if (fresh) {
+        currentVideo = fresh;
+        updateCurrentYtButton();
+      }
+    }
+  }
+
+  async function publishCurrentToYouTube() {
+    if (!currentVideo) return;
+    if (currentVideo.youtube_ok && currentVideo.youtube_url) {
+      window.open(currentVideo.youtube_url, "_blank");
+      return;
+    }
+    const btn = document.getElementById("btnPostYt");
+    await publishVideoToYouTube(null, currentVideo.folder, currentVideo.title || currentVideo.folder, btn);
+  }
+
+  async function publishVideoToYouTube(ev, folder, title, btnEl) {
+    if (ev) ev.stopPropagation();
+    const activeProf = allProfiles.find(p => p.id === activeProfileId);
+    const channelLabel = activeProf ? activeProf.name : activeProfileId;
+    if (!confirm(`Postar "${title}" AGORA como YouTube Short público no canal "${channelLabel}"?`)) return;
+
+    const prevText = btnEl ? btnEl.textContent : "";
+    if (btnEl) {
+      btnEl.disabled = true;
+      btnEl.textContent = "⏳ Enviando...";
+    }
+    try {
+      const res = await fetch("/api/videos/publish-youtube", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({folder, profile_id: activeProfileId, privacy_status: "public"})
+      });
+      const d = await res.json();
+      if (!res.ok) {
+        alert("Erro ao postar no YouTube:\n" + (d.error || "Falha desconhecida."));
+        return;
+      }
+      await Promise.all([loadVideos(), loadAgenda(), loadPendingTikTok()]);
+      alert("🎉 Vídeo publicado no YouTube Shorts!\n" + (d.url || "Publicado com sucesso."));
+    } catch (err) {
+      alert("Erro de conexão ao postar no YouTube: " + err);
+    } finally {
+      if (btnEl && btnEl.isConnected && btnEl.disabled) {
+        btnEl.disabled = false;
+        btnEl.textContent = prevText || "▶ YT";
+      }
+    }
   }
 
   async function deleteVideo(ev, folder, title) {
@@ -948,6 +1075,12 @@
     const btn = document.getElementById("goBtn");
     btn.disabled = true;
     document.getElementById("errBox").style.display = "none";
+    const comfyUrl = (document.getElementById("singleComfyUrl") || {}).value ? document.getElementById("singleComfyUrl").value.trim() : "";
+    const comfySteps = parseInt((document.getElementById("singleComfySteps") || {}).value || "4", 10) || 4;
+    const fooocusUrl = (document.getElementById("singleFooocusUrl") || {}).value ? document.getElementById("singleFooocusUrl").value.trim() : "";
+    const fooocusPerf = (document.getElementById("singleFooocusPerf") || {}).value || "Speed";
+    if (comfyUrl) await saveComfyConfig("single");
+    if (fooocusUrl) await saveFooocusConfig("single");
     const res = await fetch("/api/generate", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
@@ -959,7 +1092,11 @@
         duration: parseInt(document.getElementById("duration").value, 10),
         visual_shots_per_scene: parseInt(document.getElementById("shotsPerScene").value, 10) || 2,
         music_mood: document.getElementById("musicMood").value,
-        music: document.getElementById("music").checked
+        music: document.getElementById("music").checked,
+        comfyui_url: comfyUrl,
+        comfyui_steps: comfySteps,
+        fooocus_url: fooocusUrl,
+        fooocus_performance: fooocusPerf
       })
     });
     if (!res.ok) { alert("Erro: " + await res.text()); btn.disabled = false; return; }
@@ -986,31 +1123,120 @@
   }
 
   // --- FOOOCUS & LOTE SEMANAL ---
+  function syncFooocusInputs(origin) {
+    const sUrl = document.getElementById("singleFooocusUrl");
+    const bUrl = document.getElementById("fooocusUrl");
+    const sPerf = document.getElementById("singleFooocusPerf");
+    const bPerf = document.getElementById("fooocusPerf");
+    if (origin === "single") {
+      if (bUrl && sUrl) bUrl.value = sUrl.value;
+      if (bPerf && sPerf) bPerf.value = sPerf.value;
+    } else {
+      if (sUrl && bUrl) sUrl.value = bUrl.value;
+      if (sPerf && bPerf) sPerf.value = bPerf.value;
+    }
+  }
+
+  function syncComfyInputs(origin) {
+    const sUrl = document.getElementById("singleComfyUrl");
+    const bUrl = document.getElementById("comfyUrl");
+    if (origin === "single") {
+      if (bUrl && sUrl) bUrl.value = sUrl.value;
+    } else {
+      if (sUrl && bUrl) sUrl.value = bUrl.value;
+    }
+  }
+
+  async function loadComfyConfig() {
+    const d = await (await fetch("/api/comfyui")).json();
+    const url = d.comfyui_api_url || "";
+    const steps = String(d.comfyui_steps || 4);
+    if (document.getElementById("comfyUrl")) document.getElementById("comfyUrl").value = url;
+    if (document.getElementById("singleComfyUrl")) document.getElementById("singleComfyUrl").value = url;
+    if (document.getElementById("singleComfySteps")) document.getElementById("singleComfySteps").value = steps;
+  }
+
+  async function saveComfyConfig(origin) {
+    if (origin) syncComfyInputs(origin);
+    const url = (document.getElementById("comfyUrl") || document.getElementById("singleComfyUrl")).value.trim();
+    const steps = parseInt((document.getElementById("singleComfySteps") || {}).value || "4", 10) || 4;
+    const res = await fetch("/api/comfyui/save", {
+      method: "POST", headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({url, steps})
+    });
+    const html = res.ok ? '<span class="badge b-ok">Salvo</span>' : '<span class="badge b-err">Erro ao salvar</span>';
+    if (document.getElementById("comfyStatus")) document.getElementById("comfyStatus").innerHTML = html;
+    if (document.getElementById("singleComfyStatus")) document.getElementById("singleComfyStatus").innerHTML = html;
+  }
+
+  async function testComfy(origin) {
+    if (origin) syncComfyInputs(origin);
+    const url = (document.getElementById("comfyUrl") || document.getElementById("singleComfyUrl")).value.trim();
+    const batchEl = document.getElementById("comfyStatus");
+    const singleEl = document.getElementById("singleComfyStatus");
+    const btns = [document.getElementById("comfyTestBtn"), document.getElementById("singleComfyTestBtn")].filter(Boolean);
+    const setStatus = (html) => {
+      if (batchEl) batchEl.innerHTML = html;
+      if (singleEl) singleEl.innerHTML = html;
+    };
+    if (!url) { setStatus('<span class="badge b-err">Cole o link do ComfyUI Colab primeiro</span>'); return; }
+    btns.forEach(b => b.disabled = true);
+    setStatus('<span class="badge b-warn">Testando ComfyUI + FLUX GGUF...</span>');
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 22000);
+    try {
+      const res = await fetch("/api/comfyui/test", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({url}), signal: ctrl.signal
+      });
+      const data = JSON.parse(await res.text());
+      setStatus(data.ok
+        ? `<span class="badge b-ok">Online ✅</span> ${data.message}`
+        : `<span class="badge b-err">Offline</span> ${data.message}`);
+    } catch (e) {
+      setStatus(`<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : e.message}`);
+    } finally {
+      clearTimeout(timer); btns.forEach(b => b.disabled = false);
+    }
+  }
+
   async function loadFooocusConfig() {
     const d = await (await fetch("/api/fooocus")).json();
-    document.getElementById("fooocusUrl").value = d.fooocus_api_url || "";
-    document.getElementById("fooocusPerf").value = d.fooocus_performance || "Speed";
+    const url = d.fooocus_api_url || "";
+    const perf = d.fooocus_performance || "Speed";
+    document.getElementById("fooocusUrl").value = url;
+    document.getElementById("fooocusPerf").value = perf;
+    if (document.getElementById("singleFooocusUrl")) document.getElementById("singleFooocusUrl").value = url;
+    if (document.getElementById("singleFooocusPerf")) document.getElementById("singleFooocusPerf").value = perf;
     updateBatchPreview();
   }
 
-  async function saveFooocusConfig() {
+  async function saveFooocusConfig(origin) {
+    if (origin) syncFooocusInputs(origin);
     const url = document.getElementById("fooocusUrl").value.trim();
     const perf = document.getElementById("fooocusPerf").value;
     const res = await fetch("/api/fooocus/save", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({url, performance: perf})
     });
-    const el = document.getElementById("fooocusStatus");
-    el.innerHTML = res.ok ? '<span class="badge b-ok">Salvo</span>' : '<span class="badge b-err">Erro ao salvar</span>';
+    const html = res.ok ? '<span class="badge b-ok">Salvo</span>' : '<span class="badge b-err">Erro ao salvar</span>';
+    document.getElementById("fooocusStatus").innerHTML = html;
+    if (document.getElementById("singleFooocusStatus")) document.getElementById("singleFooocusStatus").innerHTML = html;
   }
 
-  async function testFooocus() {
+  async function testFooocus(origin) {
+    if (origin) syncFooocusInputs(origin);
     const url = document.getElementById("fooocusUrl").value.trim();
-    const el = document.getElementById("fooocusStatus");
-    const btn = document.getElementById("fooocusTestBtn");
-    if (!url) { el.innerHTML = '<span class="badge b-err">Cole o link do Colab primeiro</span>'; return; }
-    btn.disabled = true;
-    el.innerHTML = '<span class="badge b-warn">Testando conexão...</span>';
+    const batchEl = document.getElementById("fooocusStatus");
+    const singleEl = document.getElementById("singleFooocusStatus");
+    const btns = [document.getElementById("fooocusTestBtn"), document.getElementById("singleFooocusTestBtn")].filter(Boolean);
+    const setStatus = (html) => {
+      if (batchEl) batchEl.innerHTML = html;
+      if (singleEl) singleEl.innerHTML = html;
+    };
+    if (!url) { setStatus('<span class="badge b-err">Cole o link do Colab primeiro</span>'); return; }
+    btns.forEach(b => b.disabled = true);
+    setStatus('<span class="badge b-warn">Testando conexão...</span>');
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), 22000);
     try {
@@ -1019,13 +1245,13 @@
         body: JSON.stringify({url}), signal: ctrl.signal
       });
       const data = JSON.parse(await res.text());
-      el.innerHTML = data.ok
+      setStatus(data.ok
         ? `<span class="badge b-ok">Online ✅</span> ${data.message}`
-        : `<span class="badge b-err">Offline</span> ${data.message}`;
+        : `<span class="badge b-err">Offline</span> ${data.message}`);
     } catch (e) {
-      el.innerHTML = `<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : e.message}`;
+      setStatus(`<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : e.message}`);
     } finally {
-      clearTimeout(timer); btn.disabled = false;
+      clearTimeout(timer); btns.forEach(b => b.disabled = false);
     }
   }
 
@@ -1044,8 +1270,11 @@
     if (document.getElementById("batchTt").checked) platforms.push("tiktok");
     if (document.getElementById("batchKw").checked) platforms.push("kwai");
     if (!platforms.length) { alert("Selecione ao menos uma plataforma."); return; }
+    const comfyUrl = (document.getElementById("comfyUrl") || {}).value ? document.getElementById("comfyUrl").value.trim() : "";
+    const comfySteps = parseInt((document.getElementById("singleComfySteps") || {}).value || "4", 10) || 4;
     const fooocusUrl = document.getElementById("fooocusUrl").value.trim();
     const fooocusPerf = document.getElementById("fooocusPerf").value;
+    if (comfyUrl) await saveComfyConfig("batch");
     if (fooocusUrl) await saveFooocusConfig();
 
     const res = await fetch("/api/batch/start", {
@@ -1060,7 +1289,7 @@
         visual_shots_per_scene: parseInt(document.getElementById("batchShots").value, 10) || 2,
         music: document.getElementById("batchMusic").checked,
         schedule_youtube_now: document.getElementById("batchYtNative").checked,
-        platforms, fooocus_url: fooocusUrl, fooocus_performance: fooocusPerf
+        platforms, comfyui_url: comfyUrl, comfyui_steps: comfySteps, fooocus_url: fooocusUrl, fooocus_performance: fooocusPerf
       })
     });
     const data = await res.json();
@@ -1558,7 +1787,7 @@
   document.getElementById("batchStartDate").value = new Date(tom.getTime() - tom.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 
   loadProfiles().then(() => {
-    loadVideos(); loadPendingTikTok(); loadFooocusConfig(); pollStatus(); pollBatchStatus(); pollAdaptStatus(); loadAccounts();
+    loadVideos(); loadPendingTikTok(); loadComfyConfig(); loadFooocusConfig(); pollStatus(); pollBatchStatus(); pollAdaptStatus(); loadAccounts();
   });
   setInterval(() => { pollStatus(); pollBatchStatus(); pollAdaptStatus(); }, 2500);
 </script>

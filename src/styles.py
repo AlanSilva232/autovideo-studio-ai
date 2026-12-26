@@ -9,6 +9,7 @@ class VisualStylePreset:
     label: str
     llm_guidance: str
     prompt_suffix: str
+    prompt_prefix: str = ""
 
 
 VISUAL_STYLES: dict[str, VisualStylePreset] = {
@@ -114,6 +115,37 @@ VISUAL_STYLES: dict[str, VisualStylePreset] = {
             "moody neo-noir suspense thriller film still, rain-slicked shadows, dramatic volumetric streetlights "
             "cutting through cold mist, deep cinematic contrast, muted teal and warm amber accents, "
             "35mm cinema lens depth of field, vertical 9:16 framing, no text, no watermark"
+        ),
+    ),
+    "stickman_2d": VisualStylePreset(
+        key="stickman_2d",
+        label="Cartoon 2D Stickman (Cabeça Branca / Traço Preto)",
+        llm_guidance=(
+            "Estilo visual escolhido: CARTOON 2D MINIMALISTA STICKMAN / CABEÇA BRANCA (traço preto grosso, cores planas). "
+            "REGRAS VISUAIS OBRIGATÓRIAS PARA TODOS OS PERSONAGENS NÃO SAIREM DO PADRÃO:\n"
+            "- TODOS OS HUMANOS DA CENA (protagonista, Jesus, reis, guardas, multidão) DEVEM ser descritos INDIVIDUALMENTE "
+            "como 'white round-head stickman' vestindo roupa colorida completa (túnica, manto, armadura, capa — nunca stickman "
+            "sem roupa!).\n"
+            "- PODE adicionar características simples para diferenciar personagens — como barba cartoon simples colada na cabeça branca, "
+            "tufo simples de cabelo, coroa, elmo ou véu — mantendo SEMPRE a cabeça redonda branca lisa com olhos de pontinho preto, "
+            "boca em traço simples e braços/pernas finos pretos de palito (NUNCA rosto humano, NUNCA pele cor de pele, NUNCA nariz nem orelhas!).\n"
+            "  Exemplos certos: 'small white round-head stickman David with tiny hair tuft in blue tunic with sling', "
+            "'white round-head stickman Jesus with simple brown cartoon beard in cream robe and blue sash', "
+            "'giant white round-head stickman Goliath in bronze armor, helmet and red cape'.\n"
+            "- Animais (leão, peixe, ovelha) são cartoon 2D plano com contorno preto grosso (não escreva 'lion stickman').\n"
+            "- LEVE ÊNFASE NO CENÁRIO: capriche em scene_setting descrevendo o fundo 2D ilustrado à mão (colinas, tendas antigas, "
+            "mar brilhando, barco de madeira, salão com colunas, céu de pôr do sol com nuvens suaves) para dar profundidade à cena."
+        ),
+        prompt_prefix=(
+            "2D flat cartoon illustration with bold thick black ink outlines, "
+            "every person is a uniform white round-head stickman wearing full colorful clothes, "
+            "blank pure-white circular heads with two tiny black dot eyes, simple line mouth, "
+            "and thin black stick arms and legs, "
+        ),
+        prompt_suffix=(
+            "matching blank pure-white circular stickman heads on every character with optional simple flat cartoon beard or hair tuft, "
+            "every stickman dressed in colorful flat cel-shaded outfits, richly illustrated hand-drawn 2D scenic background "
+            "with warm golden sky and clean black ink outlines, vertical 9:16 framing, clean borderless illustration"
         ),
     ),
 }

@@ -13,6 +13,10 @@ class Scene:
     stock_query: str
     has_protagonist: bool = True
     key_visual: str = ""
+    scene_subjects: list[str] = field(default_factory=list)
+    scene_action: str = ""
+    scene_setting: str = ""
+    must_not_show: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -25,6 +29,8 @@ class VideoScript:
     bible_reference: str = ""
     character_anchor: str = ""
     narrative_angle: str = ""
+    hook_formula: str = ""
+    opening_hook: str = ""
     scenes: list[Scene] = field(default_factory=list)
 
 
@@ -58,6 +64,11 @@ class VisualShot:
     narration: str = ""
     has_protagonist: bool = True
     key_visual: str = ""
+    scene_subjects: list[str] = field(default_factory=list)
+    scene_action: str = ""
+    scene_setting: str = ""
+    must_not_show: list[str] = field(default_factory=list)
+    negative_prompt: str = ""
 
     @property
     def filename(self) -> str:

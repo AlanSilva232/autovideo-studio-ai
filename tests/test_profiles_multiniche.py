@@ -97,7 +97,7 @@ class MultiNicheProfilesTest(unittest.TestCase):
             self.assertIn("Texto longo da história sombria aqui.", user_prompt)
 
     def test_all_styles_and_fooocus_maps_aligned(self) -> None:
-        expected = {"3d", "3d_sombrio", "terror_gotico", "noir", "ilustracao", "realista", "pintura"}
+        expected = {"3d", "3d_sombrio", "terror_gotico", "noir", "ilustracao", "realista", "pintura", "stickman_2d"}
         self.assertTrue(expected.issubset(set(VISUAL_STYLES.keys())))
         for key in expected:
             self.assertIn(key, FOOOCUS_STYLE_MAP)

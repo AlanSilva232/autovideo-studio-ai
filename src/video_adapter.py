@@ -35,7 +35,18 @@ from src.profiles import (
     list_profiles,
     normalize_language,
 )
-from src.script_generator import _extract_json, _pick_cta_for_config
+from src.script_generator import (
+    HookValidationError,
+    SceneValidationError,
+    _extract_json,
+    _extract_known_characters_from_context,
+    _extract_protagonist_names,
+    _parse_str_list,
+    _pick_cta_for_config,
+    extract_opening_hook,
+    validate_opening_hook,
+    validate_scene_visuals,
+)
 from src.styles import VISUAL_STYLES
 from src.visual_generator import CHARACTER_REF_FILENAME, is_valid_image_file
 from src.visual_shots import clamp_shots_per_scene
@@ -214,8 +225,8 @@ STRICT RULES:
 2. Write 100% of "title", "bible_reference", "description", "hashtags", and every scene's "narration" natively and idiomatically in {lang_name} (ZERO words left in the source language!).
 3. Keep EXACTLY {n_scenes} scenes in the EXACT same order (Scene 1..{n_scenes}), matching the exact visual moment of each scene so the already-rendered images stay perfectly synced!
 4. SCENE 1 SCROLL-STOPPER HOOK RULE:
-   - Make Scene 1 Sentence 1 razor-sharp, concrete, and ONLY 6 to 11 words (under 2.5 seconds spoken) — pure shock, tension, or contrast!
-   - NEVER open with "What would you do if", "Everything seemed", "Did you know", "Once upon a time", or slow weather/scenery descriptions.
+   - Make Scene 1 Sentence 1 razor-sharp, concrete, and ONLY 5 to 8 words (under 2.5 seconds spoken) — pure shock, tension, or contrast!
+   - NEVER open with "What would you do if", "Everything seemed", "Did you know", "Once upon a time", "Long ago", or slow weather/scenery descriptions.
    - Follow immediately with a curiosity-loop sentence that pulls the viewer straight into the story.
 5. Keep each scene's spoken length similar to the original (~25 to 40 words, 2 to 3 vivid sentences) so total video pacing stays around 65–85 seconds.
 6. In the final scene (Scene {n_scenes}), deliver the closing takeaway/twist and end naturally (without mentioning any channel name) with this CTA: "{cta}"
@@ -231,7 +242,7 @@ EXACT JSON FORMAT:
   "scenes": [
     {{
       "index": 1,
-      "narration": "Punchy 6-11 word hook sentence. Second sentence opening an irresistible curiosity loop."
+      "narration": "He jumped alone to face a starving lion. Second sentence opening an irresistible curiosity loop."
     }}
   ]
 }}
@@ -266,6 +277,8 @@ def _parse_translated_script(
     source_script: VideoScript,
     data: dict[str, Any],
     target_config: AppConfig,
+    validate_hook: bool = True,
+    validate_scenes: bool = True,
 ) -> VideoScript:
     raw_scenes = [item for item in (data.get("scenes") or []) if isinstance(item, dict)]
     if len(raw_scenes) != len(source_script.scenes):
@@ -278,6 +291,23 @@ def _parse_translated_script(
         narration = re.sub(r"\s+", " ", str(item.get("narration") or "").strip())
         if not narration:
             raise ValueError(f"Cena {orig.index} veio com narração vazia na tradução.")
+        item_subjects = _parse_str_list(item.get("scene_subjects")) if "scene_subjects" in item else list(orig.scene_subjects or [])
+        item_action = (
+            re.sub(r"\s+", " ", str(item.get("scene_action") or "").strip()).rstrip(" ,.")
+            if "scene_action" in item
+            else orig.scene_action
+        )
+        item_setting = (
+            re.sub(r"\s+", " ", str(item.get("scene_setting") or "").strip()).rstrip(" ,.")
+            if "scene_setting" in item
+            else orig.scene_setting
+        )
+        item_must_not = _parse_str_list(item.get("must_not_show")) if "must_not_show" in item else list(orig.must_not_show or [])
+        item_key_visual = (
+            re.sub(r"\s+", " ", str(item.get("key_visual") or "").strip()).rstrip(" ,.")
+            if "key_visual" in item
+            else orig.key_visual
+        )
         translated_scenes.append(
             Scene(
                 index=orig.index,
@@ -285,9 +315,40 @@ def _parse_translated_script(
                 image_prompt=orig.image_prompt,
                 stock_query=orig.stock_query,
                 has_protagonist=orig.has_protagonist,
-                key_visual=orig.key_visual,
+                key_visual=item_key_visual,
+                scene_subjects=item_subjects,
+                scene_action=item_action,
+                scene_setting=item_setting,
+                must_not_show=item_must_not,
             )
         )
+
+    opening_hook = (
+        validate_opening_hook(translated_scenes[0].narration)
+        if validate_hook
+        else extract_opening_hook(translated_scenes[0].narration)
+    )
+
+    title = str(data.get("title") or source_script.title).strip()
+    if validate_scenes:
+        has_structured = any(
+            bool(s.scene_action or s.scene_subjects or s.key_visual)
+            for s in translated_scenes
+        )
+        if has_structured:
+            known_chars = _extract_known_characters_from_context(source_script.topic, title)
+            protag_names = _extract_protagonist_names(
+                source_script.topic, title, source_script.character_anchor
+            )
+            for pos, scene in enumerate(translated_scenes, start=1):
+                is_closing = bool(len(translated_scenes) >= 6 and pos == len(translated_scenes) and not scene.has_protagonist)
+                validate_scene_visuals(
+                    scene,
+                    known_characters=known_chars,
+                    is_closing_scene=is_closing,
+                    character_anchor=source_script.character_anchor,
+                    protagonist_names=protag_names,
+                )
 
     lang = normalize_language(getattr(target_config, "language", "en-US"))
     niche_key = (getattr(target_config, "niche_key", "biblico") or "biblico").strip().lower()
@@ -303,7 +364,6 @@ def _parse_translated_script(
     ]
     show_badge = bool(getattr(target_config, "show_top_badge", True))
     bible_ref = str(data.get("bible_reference") or source_script.bible_reference or "").strip() if show_badge else ""
-    title = str(data.get("title") or source_script.title).strip()
     description = str(data.get("description") or title).strip()
 
     return VideoScript(
@@ -312,6 +372,8 @@ def _parse_translated_script(
         bible_reference=bible_ref,
         character_anchor=source_script.character_anchor,
         narrative_angle=source_script.narrative_angle,
+        hook_formula=source_script.hook_formula,
+        opening_hook=opening_hook,
         description=description,
         hashtags=hashtags,
         visual_style=source_script.visual_style,
@@ -337,7 +399,16 @@ def translate_script_for_language(
                 for s in source_script.scenes
             ],
         }
-        return _parse_translated_script(source_script, demo_data, target_config), "demo-translate"
+        return (
+            _parse_translated_script(
+                source_script,
+                demo_data,
+                target_config,
+                validate_hook=False,
+                validate_scenes=False,
+            ),
+            "demo-translate",
+        )
 
     sys_prompt, user_prompt = _build_translation_prompts(source_script, target_config)
     provider = target_config.resolve_llm_provider()
@@ -348,128 +419,143 @@ def translate_script_for_language(
 
     errors: list[str] = []
     for p in attempts:
-        try:
-            if p == "gemini" and target_config.gemini_api_key:
-                from google import genai
-                from google.genai import types
-
-                client = genai.Client(api_key=target_config.gemini_api_key)
-                models = [target_config.gemini_model]
-                for fb_m in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"):
-                    if fb_m not in models:
-                        models.append(fb_m)
-                last_g_err: Exception | None = None
-                for m in models:
-                    try:
-                        resp = client.models.generate_content(
-                            model=m,
-                            contents=user_prompt,
-                            config=types.GenerateContentConfig(
-                                system_instruction=sys_prompt,
-                                response_mime_type="application/json",
-                                temperature=0.72,
-                            ),
-                        )
-                        if not resp.text:
-                            raise RuntimeError(f"Gemini ({m}) retornou resposta vazia.")
-                        parsed = _parse_translated_script(source_script, _extract_json(resp.text), target_config)
-                        return parsed, f"gemini ({m})"
-                    except Exception as exc:
-                        last_g_err = exc
-                        time.sleep(1.0)
-                raise RuntimeError(f"Gemini falhou: {last_g_err}")
-
-            if p == "cloudflare" and target_config.cloudflare_api_token:
-                account_id = target_config.cloudflare_account_id
-                if not account_id:
-                    acc_resp = requests.get(
-                        "https://api.cloudflare.com/client/v4/accounts",
-                        headers={"Authorization": f"Bearer {target_config.cloudflare_api_token}"},
-                        timeout=20,
-                    )
-                    acc_resp.raise_for_status()
-                    accs = acc_resp.json().get("result") or []
-                    if not accs:
-                        raise RuntimeError("Nenhuma conta Cloudflare encontrada.")
-                    account_id = str(accs[0]["id"])
-                    target_config.cloudflare_account_id = account_id
-
-                resp = requests.post(
-                    f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-                    headers={
-                        "Authorization": f"Bearer {target_config.cloudflare_api_token}",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "temperature": 0.72,
-                        "max_tokens": 2500,
-                        "messages": [
-                            {"role": "system", "content": sys_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                    },
-                    timeout=60,
-                )
-                resp.raise_for_status()
-                res_obj = resp.json().get("result") or {}
-                content = (
-                    res_obj["response"]
-                    if isinstance(res_obj.get("response"), str)
-                    else (((res_obj.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
-                )
-                return (
-                    _parse_translated_script(source_script, _extract_json(content), target_config),
-                    "cloudflare (llama-3.3-70b)",
-                )
-
-            if p == "groq" and target_config.groq_api_key:
-                resp = requests.post(
-                    "https://api.groq.com/openai/v1/chat/completions",
-                    headers={
-                        "Authorization": f"Bearer {target_config.groq_api_key}",
-                        "Content-Type": "application/json",
-                    },
-                    json={
-                        "model": target_config.groq_model,
-                        "temperature": 0.72,
-                        "response_format": {"type": "json_object"},
-                        "messages": [
-                            {"role": "system", "content": sys_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                    },
-                    timeout=60,
-                )
-                resp.raise_for_status()
-                content = resp.json()["choices"][0]["message"]["content"]
-                return (
-                    _parse_translated_script(source_script, _extract_json(content), target_config),
-                    f"groq ({target_config.groq_model})",
-                )
-
-            if p == "pollinations":
-                resp = requests.post(
-                    "https://text.pollinations.ai/openai",
-                    headers={"Content-Type": "application/json"},
-                    json={
-                        "model": "openai-fast",
-                        "temperature": 0.72,
-                        "messages": [
-                            {"role": "system", "content": sys_prompt},
-                            {"role": "user", "content": user_prompt},
-                        ],
-                    },
-                    timeout=75,
-                )
-                resp.raise_for_status()
-                content = ((resp.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-                return (
-                    _parse_translated_script(source_script, _extract_json(content), target_config),
-                    "pollinations-llm",
-                )
-        except Exception as exc:
-            errors.append(f"{p}: {exc}")
+        if p == "gemini" and not target_config.gemini_api_key:
             continue
+        if p == "cloudflare" and not target_config.cloudflare_api_token:
+            continue
+        if p == "groq" and not target_config.groq_api_key:
+            continue
+
+        for hook_try in range(2):
+            try:
+                if p == "gemini":
+                    from google import genai
+                    from google.genai import types
+
+                    client = genai.Client(api_key=target_config.gemini_api_key)
+                    models = [target_config.gemini_model]
+                    for fb_m in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash"):
+                        if fb_m not in models:
+                            models.append(fb_m)
+                    last_g_err: Exception | None = None
+                    for m in models:
+                        try:
+                            resp = client.models.generate_content(
+                                model=m,
+                                contents=user_prompt,
+                                config=types.GenerateContentConfig(
+                                    system_instruction=sys_prompt,
+                                    response_mime_type="application/json",
+                                    temperature=0.72,
+                                ),
+                            )
+                            if not resp.text:
+                                raise RuntimeError(f"Gemini ({m}) retornou resposta vazia.")
+                            parsed = _parse_translated_script(source_script, _extract_json(resp.text), target_config)
+                            return parsed, f"gemini ({m})"
+                        except (HookValidationError, SceneValidationError):
+                            raise
+                        except Exception as exc:
+                            last_g_err = exc
+                            time.sleep(1.0)
+                    raise RuntimeError(f"Gemini falhou: {last_g_err}")
+
+                if p == "cloudflare":
+                    account_id = target_config.cloudflare_account_id
+                    if not account_id:
+                        acc_resp = requests.get(
+                            "https://api.cloudflare.com/client/v4/accounts",
+                            headers={"Authorization": f"Bearer {target_config.cloudflare_api_token}"},
+                            timeout=20,
+                        )
+                        acc_resp.raise_for_status()
+                        accs = acc_resp.json().get("result") or []
+                        if not accs:
+                            raise RuntimeError("Nenhuma conta Cloudflare encontrada.")
+                        account_id = str(accs[0]["id"])
+                        target_config.cloudflare_account_id = account_id
+
+                    resp = requests.post(
+                        f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/@cf/meta/llama-3.3-70b-instruct-fp8-fast",
+                        headers={
+                            "Authorization": f"Bearer {target_config.cloudflare_api_token}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "temperature": 0.72,
+                            "max_tokens": 2500,
+                            "messages": [
+                                {"role": "system", "content": sys_prompt},
+                                {"role": "user", "content": user_prompt},
+                            ],
+                        },
+                        timeout=60,
+                    )
+                    resp.raise_for_status()
+                    res_obj = resp.json().get("result") or {}
+                    content = (
+                        res_obj["response"]
+                        if isinstance(res_obj.get("response"), str)
+                        else (((res_obj.get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+                    )
+                    return (
+                        _parse_translated_script(source_script, _extract_json(content), target_config),
+                        "cloudflare (llama-3.3-70b)",
+                    )
+
+                if p == "groq":
+                    resp = requests.post(
+                        "https://api.groq.com/openai/v1/chat/completions",
+                        headers={
+                            "Authorization": f"Bearer {target_config.groq_api_key}",
+                            "Content-Type": "application/json",
+                        },
+                        json={
+                            "model": target_config.groq_model,
+                            "temperature": 0.72,
+                            "response_format": {"type": "json_object"},
+                            "messages": [
+                                {"role": "system", "content": sys_prompt},
+                                {"role": "user", "content": user_prompt},
+                            ],
+                        },
+                        timeout=60,
+                    )
+                    resp.raise_for_status()
+                    content = resp.json()["choices"][0]["message"]["content"]
+                    return (
+                        _parse_translated_script(source_script, _extract_json(content), target_config),
+                        f"groq ({target_config.groq_model})",
+                    )
+
+                if p == "pollinations":
+                    resp = requests.post(
+                        "https://text.pollinations.ai/openai",
+                        headers={"Content-Type": "application/json"},
+                        json={
+                            "model": "openai-fast",
+                            "temperature": 0.72,
+                            "messages": [
+                                {"role": "system", "content": sys_prompt},
+                                {"role": "user", "content": user_prompt},
+                            ],
+                        },
+                        timeout=75,
+                    )
+                    resp.raise_for_status()
+                    content = ((resp.json().get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+                    return (
+                        _parse_translated_script(source_script, _extract_json(content), target_config),
+                        "pollinations-llm",
+                    )
+            except (HookValidationError, SceneValidationError) as exc:
+                errors.append(f"{p} (tentativa {hook_try + 1}): {exc}")
+                if hook_try == 0:
+                    continue
+                break
+            except Exception as exc:
+                errors.append(f"{p}: {exc}")
+                break
 
     raise RuntimeError(f"Nenhum provedor conseguiu traduzir o roteiro. Detalhes: {' | '.join(errors)}")
 

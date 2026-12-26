@@ -63,7 +63,351 @@ def _save_jpeg_bytes(raw_bytes: bytes, output_path: Path, trim_bottom_ratio: flo
 
 
 # =============================================================================
-# 0. FOOOCUS-API (Google Colab GPU T4 grátis — Juggernaut XL + estilos Fooocus)
+# 0A. COMFYUI (Google Colab GPU T4 grátis — FLUX.1-schnell GGUF 4 steps!)
+# =============================================================================
+COMFYUI_DEFAULT_UNET = "flux1-schnell-Q4_K_S.gguf"
+COMFYUI_DEFAULT_CLIP1 = "clip_l.safetensors"
+COMFYUI_DEFAULT_CLIP2 = "t5-v1_1-xxl-encoder-Q4_K_M.gguf"
+COMFYUI_DEFAULT_VAE = "ae.safetensors"
+
+
+def _extract_comfyui_choice_list(obj_info: dict[str, Any], node_name: str, field_name: str) -> list[str]:
+    node = obj_info.get(node_name) or {}
+    req = (node.get("input") or {}).get("required") or {}
+    raw = req.get(field_name)
+    if isinstance(raw, list) and raw and isinstance(raw[0], list):
+        return [str(x) for x in raw[0] if str(x).strip()]
+    return []
+
+
+def test_comfyui_connection(base_url: str) -> dict[str, Any]:
+    """Verifica se o servidor ComfyUI no Colab está online, com GPU e com nós FLUX GGUF prontos."""
+    url = (base_url or "").strip().rstrip("/")
+    if not url or not url.startswith(("http://", "https://")):
+        return {
+            "ok": False,
+            "message": "Informe uma URL válida começando com https:// (ex: https://xxxx.trycloudflare.com).",
+        }
+
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json, */*"}
+    try:
+        resp = requests.get(f"{url}/system_stats", headers=headers, timeout=(6, 12))
+        if resp.status_code in (502, 503, 530):
+            return {
+                "ok": False,
+                "url": url,
+                "message": (
+                    f"Túnel do ComfyUI offline (HTTP {resp.status_code}). "
+                    "Verifique se a Célula 2 do comfyui_colab_api.ipynb ainda está rodando."
+                ),
+            }
+        if resp.status_code != 200:
+            return {
+                "ok": False,
+                "url": url,
+                "message": f"ComfyUI retornou HTTP {resp.status_code} em /system_stats.",
+            }
+        stats = resp.json() if resp.text.strip() else {}
+        devices = stats.get("devices") or []
+        gpu_name = str(devices[0].get("name") or "") if devices else ""
+    except requests.exceptions.Timeout:
+        return {"ok": False, "url": url, "message": "Tempo esgotado conectando ao ComfyUI."}
+    except requests.exceptions.ConnectionError as exc:
+        return {"ok": False, "url": url, "message": f"Erro de conexão com ComfyUI: {str(exc)[:120]}"}
+    except Exception as exc:
+        return {"ok": False, "url": url, "message": f"Falha ao conectar no ComfyUI: {exc}"}
+
+    models: list[str] = []
+    gguf_ready = False
+    try:
+        info_resp = requests.get(f"{url}/object_info/UnetLoaderGGUF", headers=headers, timeout=(6, 12))
+        if info_resp.status_code == 200:
+            models = _extract_comfyui_choice_list(info_resp.json(), "UnetLoaderGGUF", "unet_name")
+            gguf_ready = bool(models)
+    except Exception:
+        pass
+
+    gpu_label = f" ({gpu_name})" if gpu_name else ""
+    if gguf_ready:
+        model_note = f" | Modelo: {models[0]}"
+        return {
+            "ok": True,
+            "url": url,
+            "gpu": gpu_name,
+            "models": models,
+            "message": f"ComfyUI + FLUX GGUF online e pronto na GPU{gpu_label}!{model_note}",
+        }
+    return {
+        "ok": True,
+        "url": url,
+        "gpu": gpu_name,
+        "models": models,
+        "message": (
+            f"ComfyUI online{gpu_label}, mas nenhum modelo .gguf foi detectado em UnetLoaderGGUF. "
+            "Confirme se a Célula 1 do comfyui_colab_api.ipynb terminou de baixar os modelos."
+        ),
+    }
+
+
+def _build_comfyui_flux_workflow(
+    *,
+    prompt: str,
+    seed: int,
+    unet_name: str = COMFYUI_DEFAULT_UNET,
+    clip_name1: str = COMFYUI_DEFAULT_CLIP1,
+    clip_name2: str = COMFYUI_DEFAULT_CLIP2,
+    vae_name: str = COMFYUI_DEFAULT_VAE,
+    width: int = 768,
+    height: int = 1344,
+    steps: int = 4,
+) -> dict[str, Any]:
+    """Monta o grafo oficial da API ComfyUI para FLUX.1-schnell GGUF (9:16, 4 steps, cfg=1.0)."""
+    safe_w = max(512, (int(width) // 16) * 16)
+    safe_h = max(512, (int(height) // 16) * 16)
+    safe_steps = max(1, min(30, int(steps)))
+    return {
+        "1": {
+            "class_type": "UnetLoaderGGUF",
+            "inputs": {"unet_name": unet_name},
+        },
+        "2": {
+            "class_type": "DualCLIPLoaderGGUF",
+            "inputs": {
+                "clip_name1": clip_name1,
+                "clip_name2": clip_name2,
+                "type": "flux",
+            },
+        },
+        "3": {
+            "class_type": "VAELoader",
+            "inputs": {"vae_name": vae_name},
+        },
+        "4": {
+            "class_type": "CLIPTextEncode",
+            "inputs": {"text": prompt, "clip": ["2", 0]},
+        },
+        "5": {
+            "class_type": "ConditioningZeroOut",
+            "inputs": {"conditioning": ["4", 0]},
+        },
+        "6": {
+            "class_type": "EmptySD3LatentImage",
+            "inputs": {"width": safe_w, "height": safe_h, "batch_size": 1},
+        },
+        "7": {
+            "class_type": "KSampler",
+            "inputs": {
+                "seed": int(seed),
+                "steps": safe_steps,
+                "cfg": 1.0,
+                "sampler_name": "euler",
+                "scheduler": "simple",
+                "denoise": 1.0,
+                "model": ["1", 0],
+                "positive": ["4", 0],
+                "negative": ["5", 0],
+                "latent_image": ["6", 0],
+            },
+        },
+        "8": {
+            "class_type": "VAEDecode",
+            "inputs": {"samples": ["7", 0], "vae": ["3", 0]},
+        },
+        "9": {
+            "class_type": "SaveImage",
+            "inputs": {"filename_prefix": "autovideo", "images": ["8", 0]},
+        },
+    }
+
+
+def _resolve_comfyui_models(
+    base_url: str,
+    config: AppConfig,
+    headers: dict[str, str],
+    runtime_state: dict[str, Any],
+) -> tuple[str, str, str, str]:
+    """Detecta automaticamente os arquivos FLUX GGUF instalados no ComfyUI (1x por vídeo)."""
+    cached = runtime_state.get("comfyui_models")
+    if isinstance(cached, tuple) and len(cached) == 4:
+        return cached
+
+    unet_name = (getattr(config, "comfyui_unet_name", "") or COMFYUI_DEFAULT_UNET).strip()
+    clip1 = COMFYUI_DEFAULT_CLIP1
+    clip2 = COMFYUI_DEFAULT_CLIP2
+    vae_name = COMFYUI_DEFAULT_VAE
+
+    try:
+        r_unet = requests.get(f"{base_url}/object_info/UnetLoaderGGUF", headers=headers, timeout=15)
+        if r_unet.status_code == 200:
+            unets = _extract_comfyui_choice_list(r_unet.json(), "UnetLoaderGGUF", "unet_name")
+            if unets and unet_name not in unets:
+                preferred = [u for u in unets if "schnell" in u.lower()] or [u for u in unets if "flux" in u.lower()] or unets
+                unet_name = preferred[0]
+    except Exception:
+        pass
+
+    try:
+        r_clip = requests.get(f"{base_url}/object_info/DualCLIPLoaderGGUF", headers=headers, timeout=15)
+        if r_clip.status_code == 200:
+            c_info = r_clip.json()
+            c1_list = _extract_comfyui_choice_list(c_info, "DualCLIPLoaderGGUF", "clip_name1")
+            if c1_list:
+                if clip1 not in c1_list:
+                    pick1 = [c for c in c1_list if "clip_l" in c.lower()] or c1_list
+                    clip1 = pick1[0]
+                if clip2 not in c1_list:
+                    pick2 = [c for c in c1_list if "t5" in c.lower()] or c1_list
+                    clip2 = pick2[0]
+    except Exception:
+        pass
+
+    try:
+        r_vae = requests.get(f"{base_url}/object_info/VAELoader", headers=headers, timeout=15)
+        if r_vae.status_code == 200:
+            vaes = _extract_comfyui_choice_list(r_vae.json(), "VAELoader", "vae_name")
+            if vaes and vae_name not in vaes:
+                pick_vae = [v for v in vaes if "ae" in v.lower() or "flux" in v.lower()] or vaes
+                vae_name = pick_vae[0]
+    except Exception:
+        pass
+
+    resolved = (unet_name, clip1, clip2, vae_name)
+    runtime_state["comfyui_models"] = resolved
+    return resolved
+
+
+def _download_comfyui_image(
+    scene: Scene,
+    output_path: Path,
+    config: AppConfig,
+    on_status: StatusCallback | None = None,
+    *,
+    shot_index: int = 1,
+    base_seed: int | None = None,
+    runtime_state: dict[str, Any] | None = None,
+) -> SceneAsset:
+    """Envia o prompt de cena para o ComfyUI (FLUX.1-schnell GGUF no Colab T4) e baixa o JPEG pronto."""
+    base_url = (getattr(config, "comfyui_api_url", "") or "").strip().rstrip("/")
+    if not base_url:
+        raise ProviderExhaustedError("COMFYUI_API_URL não configurada.")
+
+    state = runtime_state if runtime_state is not None else {}
+    headers = {"User-Agent": USER_AGENT, "Accept": "application/json, */*"}
+    unet_name, clip1, clip2, vae_name = _resolve_comfyui_models(base_url, config, headers, state)
+
+    seed = (
+        (int(base_seed) + scene.index * 97 + shot_index * 13) % 2_147_483_000
+        if base_seed is not None
+        else random.randint(1, 2_147_483_000)
+    )
+    steps = max(1, min(30, int(getattr(config, "comfyui_steps", 4) or 4)))
+    width = max(512, min(1536, int(getattr(config, "comfyui_width", 768) or 768)))
+    height = max(512, min(1536, int(getattr(config, "comfyui_height", 1344) or 1344)))
+
+    workflow = _build_comfyui_flux_workflow(
+        prompt=scene.image_prompt,
+        seed=seed,
+        unet_name=unet_name,
+        clip_name1=clip1,
+        clip_name2=clip2,
+        vae_name=vae_name,
+        width=width,
+        height=height,
+        steps=steps,
+    )
+
+    short_model = unet_name.replace(".gguf", "").replace(".safetensors", "")
+    if on_status:
+        on_status(
+            f"Cena {scene.index} shot {shot_index}: gerando imagem via ComfyUI Colab ({short_model}, {steps} steps)..."
+        )
+
+    prompt_id = ""
+    for attempt in range(1, 3):
+        try:
+            resp = requests.post(
+                f"{base_url}/prompt",
+                headers={**headers, "Content-Type": "application/json"},
+                json={"prompt": workflow, "client_id": "autovideo-studio"},
+                timeout=30,
+            )
+            if resp.status_code == 530:
+                raise ProviderExhaustedError("Túnel ComfyUI Colab offline/desconectado (HTTP 530).")
+            if resp.status_code in (502, 503, 504):
+                if attempt == 1:
+                    if on_status:
+                        on_status(f"⚠ ComfyUI retornou HTTP {resp.status_code}; aguardando 10s e tentando novamente...")
+                    time.sleep(10.0)
+                    continue
+                raise ProviderExhaustedError(f"Túnel ComfyUI Colab offline/desconectado (HTTP {resp.status_code}).")
+            if resp.status_code == 400:
+                raise RuntimeError(f"ComfyUI rejeitou o workflow (HTTP 400): {resp.text[:260]}")
+            resp.raise_for_status()
+            data = resp.json()
+            prompt_id = str(data.get("prompt_id") or "").strip()
+            if not prompt_id:
+                raise RuntimeError(f"ComfyUI não retornou prompt_id: {resp.text[:200]}")
+            break
+        except ProviderExhaustedError:
+            raise
+        except requests.exceptions.ConnectionError as exc:
+            raise ProviderExhaustedError(f"Túnel ComfyUI inacessível: {str(exc)[:140]}") from exc
+
+    # Aguarda a execução em /history/{prompt_id} (até 240s)
+    deadline = time.time() + 240.0
+    img_meta: dict[str, Any] | None = None
+    while time.time() < deadline:
+        time.sleep(1.5)
+        try:
+            h_resp = requests.get(f"{base_url}/history/{prompt_id}", headers=headers, timeout=20)
+            if h_resp.status_code == 530:
+                raise ProviderExhaustedError("Túnel ComfyUI Colab desconectou durante a geração (HTTP 530).")
+            if h_resp.status_code != 200:
+                continue
+            hist = h_resp.json()
+            entry = hist.get(prompt_id)
+            if not isinstance(entry, dict):
+                continue
+            status_obj = entry.get("status") or {}
+            if status_obj.get("status_str") == "error":
+                msgs = status_obj.get("messages") or []
+                raise RuntimeError(f"Erro na execução do ComfyUI: {str(msgs)[:240]}")
+            outputs = entry.get("outputs") or {}
+            for node_out in outputs.values():
+                imgs = node_out.get("images") or []
+                if imgs:
+                    img_meta = imgs[0]
+                    break
+            if img_meta is not None:
+                break
+        except ProviderExhaustedError:
+            raise
+        except RuntimeError:
+            raise
+        except Exception:
+            continue
+
+    if not img_meta or not img_meta.get("filename"):
+        raise RuntimeError(f"ComfyUI excedeu o tempo limite (240s) na cena {scene.index} shot {shot_index}.")
+
+    view_params = {
+        "filename": str(img_meta["filename"]),
+        "subfolder": str(img_meta.get("subfolder") or ""),
+        "type": str(img_meta.get("type") or "output"),
+    }
+    dl = requests.get(f"{base_url}/view", headers={"User-Agent": USER_AGENT}, params=view_params, timeout=60)
+    dl.raise_for_status()
+    _save_jpeg_bytes(dl.content, output_path)
+    return SceneAsset(
+        scene_index=scene.index,
+        media_path=output_path,
+        media_type="image",
+        provider=f"comfyui ({short_model})",
+    )
+
+
+# =============================================================================
+# 0B. FOOOCUS-API (Google Colab GPU T4 grátis — Juggernaut XL + estilos Fooocus)
 # =============================================================================
 # Nota: os presets nativos do Fooocus usam slugs exatos (ex: "sai-3d-model").
 # Para "3d", removemos "Fooocus V2 / Enhance / Masterpiece" porque eles empurram
@@ -76,6 +420,7 @@ FOOOCUS_STYLE_MAP: dict[str, list[str]] = {
     "3d_sombrio": ["sai-3d-model", "mre-dark-dream"],
     "terror_gotico": ["mre-dark-dream", "mre-gloomy-art"],
     "noir": ["Fooocus V2", "sai-cinematic", "Fooocus Sharp"],
+    "stickman_2d": ["sai-comic-book"],
 }
 
 FOOOCUS_STYLE_PREFIX: dict[str, str] = {
@@ -86,6 +431,12 @@ FOOOCUS_STYLE_PREFIX: dict[str, str] = {
     "ilustracao": "Epic semi-realistic digital storybook illustration, painterly brushstrokes, golden rays, ",
     "pintura": "Dramatic Renaissance oil painting on canvas, Caravaggio chiaroscuro lighting, ",
     "realista": "",
+    "stickman_2d": (
+        "2D flat cartoon illustration with bold thick black ink outlines, "
+        "EVERY human character is a uniform minimalist white round-head stickman wearing full colorful 2D clothes, "
+        "with a blank pure-white circular head, tiny black dot eyes, simple line mouth, no nose, no ears, "
+        "and thin black stick arms and legs, "
+    ),
 }
 
 FOOOCUS_STYLE_NEGATIVE: dict[str, str] = {
@@ -102,6 +453,12 @@ FOOOCUS_STYLE_NEGATIVE: dict[str, str] = {
     "ilustracao": "photograph, live action, DSLR, raw photo, ",
     "pintura": "photograph, live action, DSLR, 3d render, cgi, ",
     "realista": "cartoon, anime, 3d render, illustration, painting, ",
+    "stickman_2d": (
+        "photorealistic, realistic human, normal cartoon human, human face, peach skin, human skin tone, "
+        "detailed eyes, nose, ears, realistic eyebrows, human fingers, naked stickman, unclothed stick figure, "
+        "3d render, cgi, pixar, unreal engine, anime, oil painting, photograph, live action, "
+        "speech bubble, comic panels, halftone dots, artist signature, "
+    ),
 }
 
 FOOOCUS_NEGATIVE_PROMPT = (
@@ -167,6 +524,15 @@ FOOOCUS_CHARACTER_WEIGHTS: dict[str, dict[str, float]] = {
         "scene_ip_stop": 0.58,
         "scene_ip_weight": 0.58,
     },
+    # Cabeça redonda branca minimalista: desliga FaceSwap (InsightFace espera rosto humano) e usa só ImagePrompt
+    "stickman_2d": {
+        "faceswap_stop": 0.0,
+        "faceswap_weight": 0.0,
+        "char_ip_stop": 0.50,
+        "char_ip_weight": 0.54,
+        "scene_ip_stop": 0.60,
+        "scene_ip_weight": 0.62,
+    },
 }
 
 CHARACTER_REF_FILENAME = "character_ref.jpg"
@@ -198,28 +564,37 @@ def _encode_reference_data_uri(path: Path, max_side: int = 768) -> str:
 
 
 def _strip_duplicate_style_suffix(prompt: str, style_key: str) -> str:
-    """Remove o prompt_suffix longo de styles.py no Fooocus (que já usa FOOOCUS_STYLE_PREFIX + presets)."""
+    """Remove prompt_prefix/prompt_suffix longos de styles.py no Fooocus (que já usa FOOOCUS_STYLE_PREFIX + presets)."""
     cleaned = " ".join((prompt or "").split()).strip()
     preset = VISUAL_STYLES.get(style_key)
     if not preset:
         return cleaned
-    suffix = " ".join(preset.prompt_suffix.split()).strip()
-    if suffix and suffix.lower() in cleaned.lower():
-        idx = cleaned.lower().find(suffix.lower())
-        before = cleaned[:idx].rstrip(" ,.")
-        after = cleaned[idx + len(suffix) :].lstrip(" ,.")
-        cleaned = ", ".join(p for p in (before, after) if p)
+    for chunk in (getattr(preset, "prompt_prefix", ""), preset.prompt_suffix):
+        part = " ".join((chunk or "").split()).strip(" ,.")
+        if part and part.lower() in cleaned.lower():
+            idx = cleaned.lower().find(part.lower())
+            before = cleaned[:idx].rstrip(" ,.")
+            after = cleaned[idx + len(part) :].lstrip(" ,.")
+            cleaned = ", ".join(p for p in (before, after) if p)
     return cleaned.strip(" ,.")
 
 
 def _build_character_ref_prompt(character_anchor: str, style_key: str, include_style_suffix: bool = False) -> str:
     anchor = " ".join((character_anchor or "").split()).strip().rstrip(".")
-    base = (
-        f"Front-facing chest-up character reference portrait of {anchor}, "
-        "facing straight toward camera with clear unobstructed face, sharp eyes, calm neutral expression, "
-        "upper body clothing and hair clearly visible, soft even cinematic lighting, simple softly blurred background, "
-        "vertical 9:16 composition, no text, no watermark"
-    )
+    if (style_key or "").strip().lower() == "stickman_2d":
+        base = (
+            f"2D cartoon character reference sheet of {anchor}, pure white round circular cartoon head "
+            "with tiny black dot eyes and simple mouth, thin black stick-figure arms and legs, "
+            "bold clean black ink outlines, flat cel-shaded colorful outfit clearly visible, "
+            "simple plain warm sky background, vertical 9:16 composition, no 3D, no realistic face, no text, no watermark"
+        )
+    else:
+        base = (
+            f"Front-facing chest-up character reference portrait of {anchor}, "
+            "facing straight toward camera with clear unobstructed face, sharp eyes, calm neutral expression, "
+            "upper body clothing and hair clearly visible, soft even cinematic lighting, simple softly blurred background, "
+            "vertical 9:16 composition, no text, no watermark"
+        )
     if include_style_suffix:
         preset = VISUAL_STYLES.get(style_key)
         if preset:
@@ -235,41 +610,59 @@ def _build_fooocus_image_prompts(
     character_ref_path: Path | None,
     prev_shot_path: Path | None,
     allow_faceswap: bool = True,
+    subject_count: int = 1,
 ) -> tuple[list[dict[str, Any]], str]:
-    """Monta a lista image_prompts (FaceSwap + ImagePrompt) para o Fooocus-API v2."""
-    if not getattr(config, "character_consistency", True):
+    """Monta a lista image_prompts (FaceSwap + ImagePrompt) para o Fooocus-API v2.
+
+    Em cenas com 2+ personagens (subject_count >= 2), reduz o peso/stop do ImagePrompt
+    do retrato do protagonista para evitar apagar ou substituir o segundo personagem.
+    """
+    if not getattr(config, "character_consistency", False):
         return [], ""
-    mode = (getattr(config, "fooocus_character_mode", "faceswap_ip") or "faceswap_ip").strip().lower()
+    mode = (getattr(config, "fooocus_character_mode", "off") or "off").strip().lower()
     if mode == "off":
         return [], ""
 
     weights = FOOOCUS_CHARACTER_WEIGHTS.get(style_key, FOOOCUS_CHARACTER_WEIGHTS["3d"])
+    is_multi = subject_count >= 2
     prompts: list[dict[str, Any]] = []
     tags: list[str] = []
 
     has_char_ref = bool(has_protagonist and character_ref_path and is_valid_image_file(character_ref_path))
     has_prev_shot = bool(prev_shot_path and is_valid_image_file(prev_shot_path))
 
+    use_faceswap = bool(
+        mode == "faceswap_ip"
+        and allow_faceswap
+        and weights.get("faceswap_weight", 0.0) > 0.0
+        and weights.get("faceswap_stop", 0.0) > 0.0
+    )
+
     if has_char_ref and character_ref_path is not None:
-        if mode == "faceswap_ip" and allow_faceswap:
+        if use_faceswap:
+            fs_stop = round(weights["faceswap_stop"] * (0.88 if is_multi else 1.0), 2)
+            fs_weight = round(weights["faceswap_weight"] * (0.82 if is_multi else 1.0), 2)
             prompts.append(
                 {
                     "cn_img": _encode_reference_data_uri(character_ref_path, max_side=768),
-                    "cn_stop": weights["faceswap_stop"],
-                    "cn_weight": weights["faceswap_weight"],
+                    "cn_stop": fs_stop,
+                    "cn_weight": fs_weight,
                     "cn_type": "FaceSwap",
                 }
             )
             tags.append("FaceSwap")
 
-        # Para o Shot 2+ da mesma cena, usa o Shot 1 como ImagePrompt (trava cenário, luz e roupa do mesmo instante).
-        # Para o Shot 1, usa o retrato-referência (trava roupa, cabelo e paleta).
+        # Para o Shot 2+ da mesma cena, usa o Shot 1 como ImagePrompt (que já contém os 2 personagens e cenário).
+        # Para o Shot 1 com 2+ personagens, reduz o ImagePrompt do retrato solo para não apagar o 2º personagem.
         if has_prev_shot and prev_shot_path is not None:
             ip_stop = weights["scene_ip_stop"]
             ip_weight = weights["scene_ip_weight"]
-            if not (mode == "faceswap_ip" and allow_faceswap):
+            if not use_faceswap:
                 ip_stop = min(0.72, ip_stop + 0.08)
                 ip_weight = min(0.76, ip_weight + 0.08)
+            if is_multi:
+                ip_stop = round(ip_stop * 0.85, 2)
+                ip_weight = round(ip_weight * 0.80, 2)
             prompts.append(
                 {
                     "cn_img": _encode_reference_data_uri(prev_shot_path, max_side=768),
@@ -282,9 +675,12 @@ def _build_fooocus_image_prompts(
         else:
             ip_stop = weights["char_ip_stop"]
             ip_weight = weights["char_ip_weight"]
-            if not (mode == "faceswap_ip" and allow_faceswap):
+            if not use_faceswap:
                 ip_stop = min(0.68, ip_stop + 0.10)
                 ip_weight = min(0.72, ip_weight + 0.12)
+            if is_multi:
+                ip_stop = round(ip_stop * 0.72, 2)
+                ip_weight = round(ip_weight * 0.65, 2)
             prompts.append(
                 {
                     "cn_img": _encode_reference_data_uri(character_ref_path, max_side=768),
@@ -393,6 +789,34 @@ def _post_fooocus_request(
     raise RuntimeError("Fooocus não retornou imagem.")
 
 
+def _compose_negative_prompt(
+    *,
+    style_neg: str,
+    niche_neg: str,
+    scene: Scene,
+    negative_extra: str = "",
+) -> str:
+    """Combina must_not_show da cena + negativos do shot + estilo + nicho + negativos padrão."""
+    parts: list[str] = []
+    seen: set[str] = set()
+
+    def _add_chunk(chunk: str) -> None:
+        for item in (chunk or "").split(","):
+            cleaned = " ".join(item.split()).strip(" .")
+            key = cleaned.lower()
+            if cleaned and key not in seen:
+                seen.add(key)
+                parts.append(cleaned)
+
+    for forbidden in (getattr(scene, "must_not_show", None) or []):
+        _add_chunk(str(forbidden))
+    _add_chunk(negative_extra)
+    _add_chunk(style_neg)
+    _add_chunk(niche_neg)
+    _add_chunk(FOOOCUS_NEGATIVE_PROMPT)
+    return ", ".join(parts)
+
+
 def _download_fooocus_image(
     scene: Scene,
     output_path: Path,
@@ -406,6 +830,7 @@ def _download_fooocus_image(
     has_protagonist: bool = True,
     runtime_state: dict[str, Any] | None = None,
     is_character_ref: bool = False,
+    negative_extra: str = "",
 ) -> SceneAsset:
     base_url = (config.fooocus_api_url or "").strip().rstrip("/")
     if not base_url:
@@ -423,7 +848,13 @@ def _download_fooocus_image(
     )
     clean_scene_prompt = _strip_duplicate_style_suffix(scene.image_prompt, style_key)
     full_prompt = f"{style_prefix}{clean_scene_prompt}".strip()
-    full_negative = f"{style_neg}{niche_neg}{FOOOCUS_NEGATIVE_PROMPT}".strip()
+    full_negative = _compose_negative_prompt(
+        style_neg=style_neg,
+        niche_neg=niche_neg,
+        scene=scene,
+        negative_extra=("" if is_character_ref else negative_extra),
+    )
+    subject_count = len(getattr(scene, "scene_subjects", None) or [])
     # CFG mais alto (6.5) nos modos 3D/gótico/pintura obriga o Juggernaut XL a obedecer o estilo estilizado
     cfg_scale = 6.5 if style_key in ("3d", "3d_sombrio", "terror_gotico", "pintura") else 4.0
     if base_seed is not None:
@@ -460,6 +891,7 @@ def _download_fooocus_image(
             character_ref_path=character_ref_path,
             prev_shot_path=prev_shot_path,
             allow_faceswap=allow_faceswap,
+            subject_count=subject_count,
         )
         if ip_allowed
         else ([], "")
@@ -478,6 +910,7 @@ def _download_fooocus_image(
                 character_ref_path=character_ref_path,
                 prev_shot_path=prev_shot_path,
                 allow_faceswap=False,
+                subject_count=subject_count,
             )
             if ip_only_prompts:
                 ip_variants.append((ip_only_prompts, ip_only_tag))
@@ -615,6 +1048,7 @@ def _download_google_ai_image(
     prev_shot_path: Path | None = None,
     has_protagonist: bool = True,
     is_character_ref: bool = False,
+    negative_extra: str = "",
 ) -> SceneAsset:
     if not config.gemini_api_key:
         raise ProviderExhaustedError("GEMINI_API_KEY não configurada.")
@@ -628,7 +1062,7 @@ def _download_google_ai_image(
         if fallback_model not in model_candidates:
             model_candidates.append(fallback_model)
 
-    use_refs = bool(not is_character_ref and getattr(config, "character_consistency", True))
+    use_refs = bool(not is_character_ref and getattr(config, "character_consistency", False))
     has_char_ref = bool(use_refs and has_protagonist and character_ref_path and is_valid_image_file(character_ref_path))
     has_prev_shot = bool(use_refs and prev_shot_path and is_valid_image_file(prev_shot_path))
 
@@ -658,6 +1092,16 @@ def _download_google_ai_image(
                     raise RuntimeError(f"Google {model_name} não retornou bytes de imagem.")
                 _save_jpeg_bytes(generated[0].image.image_bytes, output_path)
             else:
+                subject_count = len(getattr(scene, "scene_subjects", None) or [])
+                avoid_terms = ", ".join(
+                    dict.fromkeys(
+                        x.strip()
+                        for x in [*(getattr(scene, "must_not_show", None) or []), *(negative_extra.split(",") if negative_extra else [])]
+                        if x and x.strip()
+                    )
+                )
+                avoid_clause = f" Strictly DO NOT show: {avoid_terms}." if (avoid_terms and not is_character_ref) else ""
+
                 contents_payload: Any
                 if has_char_ref or has_prev_shot:
                     parts: list[Any] = []
@@ -669,11 +1113,17 @@ def _download_google_ai_image(
                                 mime_type="image/jpeg",
                             )
                         )
+                        multi_note = (
+                            " Apply Image 1 ONLY to the protagonist — NEVER replace, merge, or omit the other "
+                            "character(s) in this scene; clearly show ALL characters interacting in the same frame."
+                            if subject_count >= 2
+                            else ""
+                        )
                         instructions.append(
                             "Image 1 is ONLY the protagonist's identity reference: keep the EXACT SAME person "
                             "(identical face, age, hair, beard, clothing colors, and art style), but DO NOT copy "
                             "its tight portrait framing or blurred background — compose the full scene and clearly "
-                            "show every main object, landmark, creature, and setting described below."
+                            "show every main object, landmark, creature, and setting described below." + multi_note
                         )
                         ref_tag = "CharRef"
                     if has_prev_shot and prev_shot_path is not None:
@@ -685,25 +1135,28 @@ def _download_google_ai_image(
                             )
                         )
                         instructions.append(
-                            f"Image {img_num} is the previous shot of the exact same moment: keep the same location, "
-                            "color palette, clothing, and lighting while shifting to the new camera framing below."
+                            f"Image {img_num} is the previous shot of the exact same moment: keep the same action, "
+                            "interacting characters, location, color palette, clothing, and lighting while shifting to the new framing below."
                         )
                         ref_tag = f"{ref_tag}+SceneRef" if ref_tag else "SceneRef"
                     parts.append(
                         " ".join(instructions)
-                        + " Generate a single vertical 9:16 cinematic image with zero text, letters, or watermarks. "
-                        f"New shot description: {scene.image_prompt}"
+                        + " Generate a single vertical 9:16 cinematic image with zero text, letters, or watermarks."
+                        + avoid_clause
+                        + f" New shot description: {scene.image_prompt}"
                     )
                     contents_payload = parts
                 else:
                     contents_payload = (
-                        "Generate a single vertical 9:16 cinematic image with zero text or letters. "
-                        f"Scene description: {scene.image_prompt}"
+                        "Generate a single vertical 9:16 cinematic image with zero text or letters."
+                        + avoid_clause
+                        + f" Scene description: {scene.image_prompt}"
                     )
 
                 text_only_payload = (
-                    "Generate a single vertical 9:16 cinematic image with zero text or letters. "
-                    f"Scene description: {scene.image_prompt}"
+                    "Generate a single vertical 9:16 cinematic image with zero text or letters."
+                    + avoid_clause
+                    + f" Scene description: {scene.image_prompt}"
                 )
                 attempt_payloads: list[tuple[Any, str]] = (
                     [(contents_payload, ref_tag), (text_only_payload, "")]
@@ -1205,7 +1658,9 @@ def collect_existing_visuals(
 ) -> tuple[list[SceneAsset], list[VisualShot]]:
     """Retorna (assets_existentes, shots_faltantes) sem chamar nenhuma IA."""
     shots_per_scene = max(1, int(getattr(config, "visual_shots_per_scene", 2) or 2))
-    shots = expand_scenes_to_shots(scenes, shots_per_scene, character_anchor)
+    shots = expand_scenes_to_shots(
+        scenes, shots_per_scene, character_anchor, style_key=getattr(config, "visual_style", "")
+    )
     assets: list[SceneAsset] = []
     missing: list[VisualShot] = []
     for shot in shots:
@@ -1238,6 +1693,10 @@ def _shot_as_scene(shot: VisualShot) -> Scene:
         stock_query=shot.stock_query,
         has_protagonist=shot.has_protagonist,
         key_visual=shot.key_visual,
+        scene_subjects=list(shot.scene_subjects or []),
+        scene_action=shot.scene_action,
+        scene_setting=shot.scene_setting,
+        must_not_show=list(shot.must_not_show or []),
     )
 
 
@@ -1253,9 +1712,9 @@ def _ensure_character_reference(
     on_status: StatusCallback | None = None,
 ) -> Path | None:
     """Garante (ou reaproveita) visuals/character_ref.jpg para travar rosto e roupa entre todas as cenas."""
-    if not getattr(config, "character_consistency", True):
+    if not getattr(config, "character_consistency", False):
         return None
-    if provider == "fooocus" and (getattr(config, "fooocus_character_mode", "faceswap_ip") or "").strip().lower() == "off":
+    if provider == "fooocus" and (getattr(config, "fooocus_character_mode", "off") or "").strip().lower() == "off":
         return None
     clean_anchor = " ".join((character_anchor or "").split()).strip()
     if len(clean_anchor) < 10:
@@ -1351,7 +1810,9 @@ def generate_visuals(
     visuals_dir.mkdir(parents=True, exist_ok=True)
 
     shots_per_scene = max(1, int(getattr(config, "visual_shots_per_scene", 2) or 2))
-    shots = expand_scenes_to_shots(scenes, shots_per_scene, character_anchor)
+    shots = expand_scenes_to_shots(
+        scenes, shots_per_scene, character_anchor, style_key=getattr(config, "visual_style", "")
+    )
 
     if only_existing:
         assets, missing = collect_existing_visuals(scenes, work_dir, config, character_anchor)
@@ -1369,13 +1830,16 @@ def generate_visuals(
     runtime_state: dict[str, Any] = {}
     scene_first_shot_paths: dict[int, Path] = {}
     fallback_protagonist_ref: Path | None = None
+    use_ref_consistency = bool(getattr(config, "character_consistency", False))
     char_ref_path_existing = visuals_dir / CHARACTER_REF_FILENAME
     char_ref_path: Path | None = (
-        char_ref_path_existing if (not force and is_valid_image_file(char_ref_path_existing)) else None
+        char_ref_path_existing
+        if (use_ref_consistency and not force and is_valid_image_file(char_ref_path_existing))
+        else None
     )
 
     if on_status and not offline_fallback:
-        cons_note = ", consistência de personagem ON" if getattr(config, "character_consistency", True) else ""
+        cons_note = ", referência de personagem ON" if use_ref_consistency else ", prompt por cena"
         on_status(f"Cascata visual ativa: {' -> '.join(cascade)} ({len(shots)} shots{cons_note})")
 
     for shot in shots:
@@ -1439,7 +1903,11 @@ def generate_visuals(
         else:
             attempts = list(cascade)
 
-        prev_shot_path = scene_first_shot_paths.get(shot.scene_index) if shot.shot_index > 1 else None
+        prev_shot_path = (
+            scene_first_shot_paths.get(shot.scene_index)
+            if (use_ref_consistency and shot.shot_index > 1)
+            else None
+        )
         asset: SceneAsset | None = None
         errors: list[str] = []
 
@@ -1447,7 +1915,12 @@ def generate_visuals(
             if provider in exhausted_providers:
                 continue
             try:
-                if provider in ("fooocus", "google") and shot.has_protagonist and char_ref_path is None:
+                if (
+                    use_ref_consistency
+                    and provider in ("fooocus", "google")
+                    and shot.has_protagonist
+                    and char_ref_path is None
+                ):
                     char_ref_path = _ensure_character_reference(
                         provider=provider,
                         visuals_dir=visuals_dir,
@@ -1459,8 +1932,19 @@ def generate_visuals(
                         on_status=on_status,
                     )
 
-                active_char_ref = char_ref_path or fallback_protagonist_ref
+                active_char_ref = (char_ref_path or fallback_protagonist_ref) if use_ref_consistency else None
 
+                if provider == "comfyui":
+                    asset = _download_comfyui_image(
+                        scene,
+                        img_path,
+                        config,
+                        on_status=on_status,
+                        shot_index=shot.shot_index,
+                        base_seed=story_seed,
+                        runtime_state=runtime_state,
+                    )
+                    break
                 if provider == "fooocus":
                     asset = _download_fooocus_image(
                         scene,
@@ -1473,6 +1957,7 @@ def generate_visuals(
                         base_seed=story_seed,
                         has_protagonist=shot.has_protagonist,
                         runtime_state=runtime_state,
+                        negative_extra=shot.negative_prompt,
                     )
                     break
                 if provider == "google":
@@ -1484,6 +1969,7 @@ def generate_visuals(
                         character_ref_path=active_char_ref,
                         prev_shot_path=prev_shot_path,
                         has_protagonist=shot.has_protagonist,
+                        negative_extra=shot.negative_prompt,
                     )
                     break
                 if provider == "cloudflare":

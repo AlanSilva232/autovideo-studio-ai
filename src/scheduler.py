@@ -752,6 +752,112 @@ def mark_folder_platform_done(
     return record
 
 
+def publish_folder_to_youtube(
+    folder: str,
+    profile_id: str | None = None,
+    privacy_status: str = "public",
+) -> dict[str, Any]:
+    """Publica um vídeo pronto (avulso ou da agenda) diretamente no YouTube Shorts do perfil ativo."""
+    clean_folder = (folder or "").strip()
+    if not clean_folder or "/" in clean_folder or "\\" in clean_folder or ".." in clean_folder:
+        raise ValueError("Nome de pasta de vídeo inválido.")
+
+    clean_privacy = (privacy_status or "public").strip().lower()
+    if clean_privacy not in ("public", "unlisted", "private"):
+        clean_privacy = "public"
+
+    prof, out_dir, ag_path, _ap_path, cred_dir = _resolve_profile_ctx(profile_id)
+    out_root = out_dir.resolve()
+    target_dir = (out_root / clean_folder).resolve()
+    if target_dir.parent != out_root or not target_dir.is_dir():
+        raise FileNotFoundError(f"Pasta de vídeo não encontrada: {clean_folder}")
+
+    video_path = target_dir / "video_final.mp4"
+    if not video_path.exists():
+        raise FileNotFoundError(f"Arquivo video_final.mp4 não encontrado em: {clean_folder}")
+
+    meta = _read_video_metadata(clean_folder, output_dir=out_dir)
+    title = str(meta.get("title") or clean_folder).strip()
+    description = str(meta.get("description") or title).strip()
+    hashtags = list(meta.get("hashtags") or prof.default_hashtags or ["#historias", "#shorts"])
+
+    from src.profiles import get_language_meta
+    from src.publishers.youtube_publisher import upload_to_youtube
+
+    yt_lang = get_language_meta(prof.language)["youtube_lang"]
+    yt_res = upload_to_youtube(
+        video_path=video_path,
+        title=title,
+        description=description,
+        hashtags=hashtags,
+        publish_at_utc=None,
+        privacy_status=clean_privacy,
+        credentials_dir=cred_dir,
+        default_language=yt_lang,
+    )
+
+    yt_url = str(yt_res.get("url") or "")
+    yt_video_id = str(yt_res.get("video_id") or "")
+    note = f"YouTube OK: {yt_url}" if yt_url else "YouTube OK"
+
+    with _STATE_LOCK:
+        items = _load_json(ag_path, [])
+        if not isinstance(items, list):
+            items = []
+        matched = False
+        for it in items:
+            if it.get("folder") == clean_folder:
+                matched = True
+                results = dict(it.get("results") or {})
+                results["youtube"] = dict(yt_res)
+                it["results"] = results
+                plats = list(it.get("platforms") or [])
+                if "youtube" not in plats:
+                    plats.append("youtube")
+                    it["platforms"] = plats
+                all_done = all(results.get(p, {}).get("ok") for p in plats) if plats else True
+                if all_done:
+                    it["status"] = "published"
+                    it["progress_pct"] = 100
+                elif any(results.get(p, {}).get("ok") for p in plats):
+                    it["status"] = "partial"
+                it["progress_msg"] = note
+        if not matched:
+            now_iso = _local_now().strftime("%Y-%m-%dT%H:%M")
+            items.append(
+                {
+                    "id": uuid.uuid4().hex[:10],
+                    "profile_id": prof.id,
+                    "source": "manual_youtube",
+                    "slot_key": None,
+                    "scheduled_at": now_iso,
+                    "platforms": ["youtube"],
+                    "folder": clean_folder,
+                    "topic": meta["topic"],
+                    "title": title,
+                    "description": description,
+                    "hashtags": hashtags,
+                    "bible_reference": meta["bible_reference"],
+                    "status": "published",
+                    "progress_pct": 100,
+                    "progress_msg": note,
+                    "results": {"youtube": dict(yt_res)},
+                    "created_at": _local_now().strftime("%Y-%m-%d %H:%M:%S"),
+                }
+            )
+        _write_agenda(items, ag_path)
+
+    return {
+        "ok": True,
+        "folder": clean_folder,
+        "profile_id": prof.id,
+        "title": title,
+        "video_id": yt_video_id,
+        "url": yt_url,
+        "privacy_status": clean_privacy,
+    }
+
+
 def clear_failed_empty_agenda(profile_id: str | None = None) -> int:
     """Remove itens antigos com status 'failed' sem vídeo gerado (folder vazio) para limpar a agenda."""
     _prof, _out_dir, ag_path, _ap_path, _cred_dir = _resolve_profile_ctx(profile_id)
