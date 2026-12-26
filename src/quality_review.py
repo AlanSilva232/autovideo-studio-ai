@@ -34,9 +34,13 @@ def review_image(path: Path, prompt: str, config: AppConfig) -> tuple[bool | Non
         return None, "sem GEMINI_API_KEY"
     instructions = (
         "Revise esta ilustração de um vídeo narrado. Reprove somente por defeito claro: "
-        "o mesmo personagem repetido na cena; cabeça ou membros duplicados ou deformados; "
+        "o protagonista claramente clonado (duas figuras com a mesma roupa, barba e acessórios, "
+        "fazendo o papel dele); um corpo com duas cabeças ou membros sobrando; "
         "anacronismo (ex.: cruz cristã antes da crucificação, objetos modernos); "
-        "texto ou marca d'água na imagem. Multidões com figurantes parecidos são aceitáveis. "
+        "texto ou marca d'água na imagem. "
+        "O estilo pode ser de bonecos palito: cabeças redondas brancas, olhos de ponto e corpos "
+        "iguais entre personagens diferentes são o estilo, NÃO são defeito. Figurantes parecidos, "
+        "inclusive com roupas parecidas, também são aceitáveis. Na dúvida, aprove. "
         f"Descrição pedida: {prompt}\n"
         'Responda em JSON: {"ok": true ou false, "motivo": "curto"}'
     )
