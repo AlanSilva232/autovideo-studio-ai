@@ -100,6 +100,8 @@ class AppConfig:
     cta_examples: list[str] = field(default_factory=list)
     seed_topics: list[str] = field(default_factory=list)
 
+    image_review: bool = True
+
     @classmethod
     def from_env(cls, env_path: Path | None = None) -> "AppConfig":
         load_dotenv(dotenv_path=env_path)
@@ -172,6 +174,7 @@ class AppConfig:
             caption_stroke_color=os.getenv("CAPTION_STROKE_COLOR", "#000000").strip(),
             caption_font_size=int(os.getenv("CAPTION_FONT_SIZE", "72")),
             output_dir=Path(os.getenv("OUTPUT_DIR", "output")),
+            image_review=os.getenv("IMAGE_REVIEW", "true").strip().lower() not in ("0", "false", "no", "off"),
         )
 
     def resolve_llm_provider(self) -> str:

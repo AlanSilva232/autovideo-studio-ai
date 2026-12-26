@@ -11,6 +11,7 @@ from typing import Any
 
 import requests
 
+from src.quality_review import review_narrations
 from src.config import AppConfig
 from src.models import Scene, VideoScript
 from src.profiles import (
@@ -2342,6 +2343,32 @@ def generate_demo_script(
 
 
 def generate_script(
+    topic: str,
+    config: AppConfig,
+    demo: bool = False,
+    source_text: str | None = None,
+) -> tuple[VideoScript, str]:
+    """Gera o roteiro e passa uma revisão de gramática e fidelidade antes da narração."""
+    script, llm_used = _generate_script_unreviewed(topic, config, demo=demo, source_text=source_text)
+    if demo:
+        return script, llm_used
+    originals = [scene.narration for scene in script.scenes]
+    revised = review_narrations(
+        originals, script.bible_reference or script.topic, config.language, config, source_text=source_text
+    )
+    if revised != originals:
+        try:
+            hook = validate_opening_hook(revised[0])
+        except HookValidationError:
+            revised[0] = originals[0]
+        else:
+            script.opening_hook = hook
+        for scene, text in zip(script.scenes, revised):
+            scene.narration = text
+    return script, llm_used
+
+
+def _generate_script_unreviewed(
     topic: str,
     config: AppConfig,
     demo: bool = False,

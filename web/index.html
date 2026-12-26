@@ -678,6 +678,9 @@
   let supportedLanguages = {};
   let hashtagsByLang = {};
   let cachedAgendaItems = [];
+  const esc = (value) => String(value ?? "").replace(/[&<>"']/g,
+    c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const safeUrl = (url) => /^https?:\/\//i.test(url || "") || String(url || "").startsWith("/") ? esc(url) : "#";
   let activeProfileId = localStorage.getItem("autovideo_profile_id") || "biblico";
 
   const pq = () => "profile=" + encodeURIComponent(activeProfileId || "biblico");
@@ -695,7 +698,7 @@
       ]
     };
     const voices = meta.voices || [];
-    selectEl.innerHTML = voices.map(v => `<option value="${v.id}">${v.label}</option>`).join("");
+    selectEl.innerHTML = voices.map(v => `<option value="${esc(v.id)}">${esc(v.label)}</option>`).join("");
     const chosen = voices.some(v => v.id === preferredVoice) ? preferredVoice : (meta.default_voice || (voices[0] && voices[0].id) || "");
     if (chosen) selectEl.value = chosen;
   }
@@ -755,7 +758,7 @@
     if (!allProfiles.some(p => p.id === activeProfileId) && allProfiles.length) activeProfileId = allProfiles[0].id;
     localStorage.setItem("autovideo_profile_id", activeProfileId);
     document.getElementById("activeProfileSelect").innerHTML = allProfiles.map(p =>
-      `<option value="${p.id}" ${p.id === activeProfileId ? "selected" : ""}>${p.emoji || "🎬"} ${p.name} (${getLangFlag(p.language || "pt-BR")})</option>`
+      `<option value="${esc(p.id)}" ${p.id === activeProfileId ? "selected" : ""}>${esc(p.emoji || "🎬")} ${esc(p.name)} (${getLangFlag(p.language || "pt-BR")})</option>`
     ).join("");
     populateVoiceSelect(document.getElementById("profVoice"), document.getElementById("profLang").value || "pt-BR", "");
     applyActiveProfileToUI();
@@ -875,7 +878,7 @@
     const tplBox = document.getElementById("nicheTemplateButtons");
     if (tplBox) {
       tplBox.innerHTML = Object.entries(nicheTemplates).map(([k, t]) =>
-        `<button type="button" class="btn" onclick="applyNicheTemplate('${k}')">${t.emoji} ${t.label}</button>`
+        `<button type="button" class="btn" onclick="applyNicheTemplate(${esc(JSON.stringify(k))})">${esc(t.emoji)} ${esc(t.label)}</button>`
       ).join("");
     }
     const listBox = document.getElementById("profilesList");
@@ -886,13 +889,13 @@
       return `
         <div class="list-item" style="${act ? 'border-color:var(--gold);background:#201a10;' : ''}">
           <div>
-            <strong>${p.emoji || "🎬"} ${p.name}</strong> <span class="badge">${getLangFlag(lang)} ${lang}</span> ${act ? '<span class="badge b-ok">Ativo</span>' : ''}
-            <div class="muted">${p.niche_key} · ${p.default_style} · trilha ${p.music_mood}</div>
+            <strong>${esc(p.emoji || "🎬")} ${esc(p.name)}</strong> <span class="badge">${getLangFlag(lang)} ${esc(lang)}</span> ${act ? '<span class="badge b-ok">Ativo</span>' : ''}
+            <div class="muted">${esc(p.niche_key)} · ${esc(p.default_style)} · trilha ${esc(p.music_mood)}</div>
           </div>
           <div style="display:flex;gap:5px;">
-            ${act ? '' : `<button class="btn" onclick="switchProfile('${p.id}')">Usar</button>`}
-            <button class="btn" onclick="editProfileInForm('${p.id}')">✏️</button>
-            ${p.id === 'biblico' ? '' : `<button class="btn btn-danger" onclick='removeProfile(${JSON.stringify(p.id)}, ${JSON.stringify(p.name)})'>🗑️</button>`}
+            ${act ? '' : `<button class="btn" onclick="switchProfile(${esc(JSON.stringify(p.id))})">Usar</button>`}
+            <button class="btn" onclick="editProfileInForm(${esc(JSON.stringify(p.id))})">✏️</button>
+            ${p.id === 'biblico' ? '' : `<button class="btn btn-danger" onclick='removeProfile(${esc(JSON.stringify(p.id))}, ${esc(JSON.stringify(p.name))})'>🗑️</button>`}
           </div>
         </div>`;
     }).join("");
@@ -920,7 +923,7 @@
     if (!item || !item.url) return;
     currentVideo = item;
     document.getElementById("player").src = item.url + "?t=" + Date.now();
-    document.getElementById("videoMeta").innerHTML = `<strong style="color:var(--gold);">${item.title || item.folder}</strong>`;
+    document.getElementById("videoMeta").innerHTML = `<strong style="color:var(--gold);">${esc(item.title || item.folder)}</strong>`;
     document.getElementById("videoActions").style.display = "flex";
     updateCurrentYtButton();
   }
@@ -930,7 +933,7 @@
     const box = document.getElementById("historyList");
     const sel = document.getElementById("schedFolder");
     sel.innerHTML = '<option value="">✨ Gerar vídeo novo na hora</option>' +
-      allVideos.map(v => `<option value="${v.folder}">${v.title}</option>`).join("");
+      allVideos.map(v => `<option value="${esc(v.folder)}">${esc(v.title)}</option>`).join("");
 
     if (!allVideos.length) {
       box.innerHTML = '<div class="muted">Nenhum vídeo gerado ainda neste canal.</div>';
@@ -944,18 +947,18 @@
     box.innerHTML = allVideos.slice(0, 10).map(v => {
       const ytBtn = v.youtube_ok
         ? (v.youtube_url
-            ? `<a class="badge b-ok" style="text-decoration:none;" href="${v.youtube_url}" target="_blank" onclick="event.stopPropagation()">✅ YT</a>`
+            ? `<a class="badge b-ok" style="text-decoration:none;" href="${safeUrl(v.youtube_url)}" target="_blank" onclick="event.stopPropagation()">✅ YT</a>`
             : `<span class="badge b-ok">✅ YT</span>`)
-        : `<button class="btn" style="padding:4px 8px;font-size:11.5px;border-color:#7d2a2a;color:#ff9b9b;" title="Postar este vídeo agora no YouTube Shorts" onclick='publishVideoToYouTube(event, ${JSON.stringify(v.folder)}, ${JSON.stringify(v.title)}, this)'>▶ YT</button>`;
+        : `<button class="btn" style="padding:4px 8px;font-size:11.5px;border-color:#7d2a2a;color:#ff9b9b;" title="Postar este vídeo agora no YouTube Shorts" onclick='publishVideoToYouTube(event, ${esc(JSON.stringify(v.folder))}, ${esc(JSON.stringify(v.title))}, this)'>▶ YT</button>`;
       return `
-      <div class="list-item" style="cursor:pointer;" onclick='showVideo(${JSON.stringify(v).replace(/'/g, "&apos;")})'>
+      <div class="list-item" style="cursor:pointer;" onclick='showVideo(${esc(JSON.stringify(v))})'>
         <div style="flex:1;min-width:140px;">
-          <div style="font-size:12.5px;font-weight:600;">${v.title}</div>
-          <div class="muted">${v.size_mb} MB${v.bible_reference ? " · " + v.bible_reference : ""}</div>
+          <div style="font-size:12.5px;font-weight:600;">${esc(v.title)}</div>
+          <div class="muted">${esc(v.size_mb)} MB${v.bible_reference ? " · " + esc(v.bible_reference) : ""}</div>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
           ${ytBtn}
-          <button class="btn btn-danger" style="padding:4px 7px;" onclick='deleteVideo(event, ${JSON.stringify(v.folder)}, ${JSON.stringify(v.title)})'>🗑️</button>
+          <button class="btn btn-danger" style="padding:4px 7px;" onclick='deleteVideo(event, ${esc(JSON.stringify(v.folder))}, ${esc(JSON.stringify(v.title))})'>🗑️</button>
         </div>
       </div>`;
     }).join("");
@@ -1191,10 +1194,10 @@
       });
       const data = JSON.parse(await res.text());
       setStatus(data.ok
-        ? `<span class="badge b-ok">Online ✅</span> ${data.message}`
-        : `<span class="badge b-err">Offline</span> ${data.message}`);
+        ? `<span class="badge b-ok">Online ✅</span> ${esc(data.message)}`
+        : `<span class="badge b-err">Offline</span> ${esc(data.message)}`);
     } catch (e) {
-      setStatus(`<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : e.message}`);
+      setStatus(`<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : esc(e.message)}`);
     } finally {
       clearTimeout(timer); btns.forEach(b => b.disabled = false);
     }
@@ -1246,10 +1249,10 @@
       });
       const data = JSON.parse(await res.text());
       setStatus(data.ok
-        ? `<span class="badge b-ok">Online ✅</span> ${data.message}`
-        : `<span class="badge b-err">Offline</span> ${data.message}`);
+        ? `<span class="badge b-ok">Online ✅</span> ${esc(data.message)}`
+        : `<span class="badge b-err">Offline</span> ${esc(data.message)}`);
     } catch (e) {
-      setStatus(`<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : e.message}`);
+      setStatus(`<span class="badge b-err">Erro</span> ${e.name === "AbortError" ? "Tempo esgotado (22s)." : esc(e.message)}`);
     } finally {
       clearTimeout(timer); btns.forEach(b => b.disabled = false);
     }
@@ -1299,7 +1302,7 @@
 
   async function cancelWeeklyBatch() {
     if (!confirm("Cancelar o lote após terminar o vídeo atual?")) return;
-    await fetch("/api/batch/cancel", {method: "POST"});
+    await fetch("/api/batch/cancel", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
     pollBatchStatus();
   }
 
@@ -1316,8 +1319,8 @@
     const done = st.completed || [], failed = st.failed || [];
     if (done.length || failed.length) {
       document.getElementById("batchDoneList").innerHTML =
-        done.map(d => `<div class="list-item"><div><strong>✅ ${d.title}</strong></div><div><span class="badge b-ok">${d.scheduled_at.replace("T", " ")}</span>${d.youtube_scheduled ? '<span class="badge b-ok">YT OK</span>' : ''}</div></div>`).join("") +
-        failed.map(f => `<div class="list-item"><div><strong>❌ Vídeo #${f.index}</strong></div><div class="muted" style="color:var(--err);">${f.error}</div></div>`).join("");
+        done.map(d => `<div class="list-item"><div><strong>✅ ${esc(d.title)}</strong></div><div><span class="badge b-ok">${esc(d.scheduled_at.replace("T", " "))}</span>${d.youtube_scheduled ? '<span class="badge b-ok">YT OK</span>' : ''}</div></div>`).join("") +
+        failed.map(f => `<div class="list-item"><div><strong>❌ Vídeo #${esc(f.index)}</strong></div><div class="muted" style="color:var(--err);">${esc(f.error)}</div></div>`).join("");
     }
     if (wasBatchRunning && !st.running) { loadVideos(); loadPendingTikTok(); loadAgenda(); }
     wasBatchRunning = !!st.running;
@@ -1334,7 +1337,7 @@
 
     const prevSrc = preferredSourceId || srcSel.value || activeProfileId || allProfiles[0].id;
     srcSel.innerHTML = allProfiles.map(p =>
-      `<option value="${p.id}">${p.emoji || "🎬"} ${p.name} (${getLangFlag(p.language || "pt-BR")})</option>`
+      `<option value="${esc(p.id)}">${esc(p.emoji || "🎬")} ${esc(p.name)} (${getLangFlag(p.language || "pt-BR")})</option>`
     ).join("");
     if (allProfiles.some(p => p.id === prevSrc)) srcSel.value = prevSrc;
 
@@ -1344,7 +1347,7 @@
 
     const targetOpts = allProfiles
       .filter(p => p.id !== srcSel.value)
-      .map(p => `<option value="${p.id}">${p.emoji || "🎬"} ${p.name} (${getLangFlag(p.language || "pt-BR")})</option>`);
+      .map(p => `<option value="${esc(p.id)}">${esc(p.emoji || "🎬")} ${esc(p.name)} (${getLangFlag(p.language || "pt-BR")})</option>`);
     targetOpts.unshift('<option value="">✨ Criar perfil em Inglês (🇺🇸 en-US) automaticamente</option>');
     tgtSel.innerHTML = targetOpts.join("");
     if (prevTgt && allProfiles.some(p => p.id === prevTgt && p.id !== srcSel.value)) {
@@ -1368,7 +1371,7 @@
     const voices = meta.voices || [];
     voiceSel.innerHTML =
       `<option value="alternar" selected>✨ Alternar vozes (${getLangFlag(lang)} ${lang})</option>` +
-      voices.map(v => `<option value="${v.id}">${v.label}</option>`).join("");
+      voices.map(v => `<option value="${esc(v.id)}">${esc(v.label)}</option>`).join("");
   }
 
   function onAdaptTargetChange() {
@@ -1429,10 +1432,10 @@
       return `
         <label class="list-item" style="cursor:pointer;margin-bottom:6px;align-items:center;">
           <div style="display:flex;align-items:center;gap:9px;flex:1;min-width:180px;">
-            <input type="checkbox" class="adapt-chk" value="${it.folder.replace(/"/g, "&quot;")}" data-adapted="${it.already_adapted ? "1" : "0"}" ${checked ? "checked" : ""} onchange="updateAdaptSelectedCount()" style="width:auto;accent-color:var(--gold);" />
+            <input type="checkbox" class="adapt-chk" value="${esc(it.folder)}" data-adapted="${it.already_adapted ? "1" : "0"}" ${checked ? "checked" : ""} onchange="updateAdaptSelectedCount()" style="width:auto;accent-color:var(--gold);" />
             <div>
-              <div style="font-size:12.5px;font-weight:600;color:var(--text);">${it.title}</div>
-              <div class="muted">${it.images_count} imgs · ${it.style}${it.bible_reference ? " · " + it.bible_reference : ""}</div>
+              <div style="font-size:12.5px;font-weight:600;color:var(--text);">${esc(it.title)}</div>
+              <div class="muted">${esc(it.images_count)} imgs · ${esc(it.style)}${it.bible_reference ? " · " + esc(it.bible_reference) : ""}</div>
             </div>
           </div>
           <div>${statusBadge}</div>
@@ -1472,7 +1475,7 @@
 
   async function cancelAdaptBatch() {
     if (!confirm("Parar após finalizar o vídeo atual?")) return;
-    await fetch("/api/adapt/cancel", {method: "POST"});
+    await fetch("/api/adapt/cancel", {method: "POST", headers: {"Content-Type": "application/json"}, body: "{}"});
     pollAdaptStatus();
   }
 
@@ -1499,8 +1502,8 @@
     const done = st.completed || [], failed = st.failed || [];
     if (done.length || failed.length) {
       document.getElementById("adaptDoneList").innerHTML =
-        done.map(d => `<div class="list-item"><div><strong>✅ ${d.title}</strong><div class="muted">${d.voice} · ${d.duration}s</div></div><button class="btn" onclick='previewAdaptedVideo(${JSON.stringify(d).replace(/'/g, "&apos;")})'>▶ Ver</button></div>`).join("") +
-        failed.map(f => `<div class="list-item"><div><strong>❌ ${f.source_folder}</strong></div><div class="muted" style="color:var(--err);">${f.error}</div></div>`).join("");
+        done.map(d => `<div class="list-item"><div><strong>✅ ${esc(d.title)}</strong><div class="muted">${esc(d.voice)} · ${esc(d.duration)}s</div></div><button class="btn" onclick='previewAdaptedVideo(${esc(JSON.stringify(d))})'>▶ Ver</button></div>`).join("") +
+        failed.map(f => `<div class="list-item"><div><strong>❌ ${esc(f.source_folder)}</strong></div><div class="muted" style="color:var(--err);">${esc(f.error)}</div></div>`).join("");
     }
     if (wasAdaptRunning && !st.running) {
       await loadProfiles();
@@ -1523,22 +1526,22 @@
     }
     box.innerHTML = items.map(v => {
       const schedBadge = v.scheduled_at
-        ? `<span class="badge b-warn">🕒 ${v.scheduled_at.replace("T", " ")}</span>`
+        ? `<span class="badge b-warn">🕒 ${esc(v.scheduled_at.replace("T", " "))}</span>`
         : `<span class="badge">Avulso</span>`;
       const ytBadge = v.youtube_ok ? '<span class="badge b-ok">YouTube OK</span>' : '';
       const sendApiBtn = v.agenda_id
-        ? `<button class="btn" onclick='sendTikTokOnly(${JSON.stringify(v.agenda_id)}, ${JSON.stringify(v.caption)})'>🎵 Enviar</button>` : '';
+        ? `<button class="btn" onclick='sendTikTokOnly(${esc(JSON.stringify(v.agenda_id))}, ${esc(JSON.stringify(v.caption))})'>🎵 Enviar</button>` : '';
       return `
         <div class="list-item">
           <div style="flex:1;min-width:210px;">
-            <div><strong>${v.title}</strong> ${schedBadge} ${ytBadge}</div>
-            <div class="muted">${v.folder} · ${v.size_mb} MB</div>
+            <div><strong>${esc(v.title)}</strong> ${schedBadge} ${ytBadge}</div>
+            <div class="muted">${esc(v.folder)} · ${esc(v.size_mb)} MB</div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="btn" onclick='openTikTokStudioAgenda(${JSON.stringify(v.folder)}, ${JSON.stringify(v.caption)}, ${JSON.stringify(v.scheduled_at ? v.scheduled_at.replace("T", " ") : "o horário desejado")})'>🌐 Studio</button>
+            <button class="btn" onclick='openTikTokStudioAgenda(${esc(JSON.stringify(v.folder))}, ${esc(JSON.stringify(v.caption))}, ${esc(JSON.stringify(v.scheduled_at ? v.scheduled_at.replace("T", " ") : "o horário desejado"))})'>🌐 Studio</button>
             ${sendApiBtn}
-            <button class="btn" onclick='copyCaptionText(${JSON.stringify(v.caption)})'>📋</button>
-            <button class="btn" onclick='markFolderTikTokOk(${JSON.stringify(v.folder)})'>✅ OK</button>
+            <button class="btn" onclick='copyCaptionText(${esc(JSON.stringify(v.caption))})'>📋</button>
+            <button class="btn" onclick='markFolderTikTokOk(${esc(JSON.stringify(v.folder))})'>✅ OK</button>
           </div>
         </div>`;
     }).join("");
@@ -1563,23 +1566,23 @@
       const stClass = it.status === "published" ? "b-ok" : (it.status === "failed" ? "b-err" : "b-warn");
       const platHtml = (it.platforms || []).map(p => {
         const r = (it.results || {})[p];
-        if (!r) return `<span class="badge">${p}: pendente</span>`;
-        if (r.ok) return `<span class="badge b-ok">${p}: ok${r.url ? ` <a href="${r.url}" target="_blank" style="color:var(--ok);">ver</a>` : ''}</span>`;
-        return `<span class="badge b-err" title="${(r.error || '').replace(/"/g, '&quot;')}">${p}: erro</span>`;
+        if (!r) return `<span class="badge">${esc(p)}: pendente</span>`;
+        if (r.ok) return `<span class="badge b-ok">${esc(p)}: ok${r.url ? ` <a href="${safeUrl(r.url)}" target="_blank" style="color:var(--ok);">ver</a>` : ''}</span>`;
+        return `<span class="badge b-err" title="${esc(r.error)}">${esc(p)}: erro</span>`;
       }).join("");
       const cap = ((it.title || "") + "\n\n" + (it.description || "") + "\n\n" + (it.hashtags || []).join(" ")).trim();
       const isBusy = it.status === "generating" || it.status === "publishing";
       return `
         <div class="list-item">
           <div style="flex:1;min-width:210px;">
-            <div><strong>${it.title}</strong> <span class="badge ${stClass}">${it.status}</span></div>
-            <div class="muted" style="margin:3px 0;">🕒 ${it.scheduled_at.replace("T", " ")}</div>
+            <div><strong>${esc(it.title)}</strong> <span class="badge ${stClass}">${esc(it.status)}</span></div>
+            <div class="muted" style="margin:3px 0;">🕒 ${esc(it.scheduled_at.replace("T", " "))}</div>
             <div>${platHtml}</div>
           </div>
           <div style="display:flex;gap:5px;flex-wrap:wrap;">
-            <button class="btn" onclick='copyCaptionText(${JSON.stringify(cap)})'>📋</button>
-            <button class="btn" ${isBusy ? "disabled" : ""} onclick="publishNow('${it.id}')">▶ Publicar</button>
-            <button class="btn btn-danger" onclick="deleteAgenda('${it.id}')">🗑️</button>
+            <button class="btn" onclick='copyCaptionText(${esc(JSON.stringify(cap))})'>📋</button>
+            <button class="btn" ${isBusy ? "disabled" : ""} onclick="publishNow(${esc(JSON.stringify(it.id))})">▶ Publicar</button>
+            <button class="btn btn-danger" onclick="deleteAgenda(${esc(JSON.stringify(it.id))})">🗑️</button>
           </div>
         </div>`;
     }).join("");
@@ -1701,10 +1704,10 @@
     const d = await (await fetch("/api/accounts?" + pq())).json();
     const yt = d.youtube || {}, tt = d.tiktok || {};
     document.getElementById("ytStatus").innerHTML = yt.connected
-      ? `<span class="badge b-ok">${yt.channel_title || "Conectado"}</span>`
+      ? `<span class="badge b-ok">${esc(yt.channel_title || "Conectado")}</span>`
       : (yt.has_client_secret ? "Pronto para conectar" : "Falta credentials/youtube_client_secret.json");
     document.getElementById("ttStatus").innerHTML = tt.connected
-      ? `<span class="badge b-ok">${tt.display_name || "Conectado"} (${tt.publish_mode})</span>`
+      ? `<span class="badge b-ok">${esc(tt.display_name || "Conectado")} (${esc(tt.publish_mode)})</span>`
       : (tt.has_keys ? "Pronto para conectar" : "Faltam chaves TIKTOK no .env");
   }
 
@@ -1767,11 +1770,11 @@
       const d = await res.json();
       const yt = d.youtube || {}, tt = d.tiktok || {};
       document.getElementById("ytStatus").innerHTML = yt.ok
-        ? `<span class="badge b-ok">✅ ${yt.channel_title || "Logado"}</span> <span class="muted">${yt.custom_url || "Sessão confirmada"}</span>`
-        : `<span class="badge b-err">❌ Deslogado/Erro</span> <span class="muted">${yt.error || "Não conectado"}</span>`;
+        ? `<span class="badge b-ok">✅ ${esc(yt.channel_title || "Logado")}</span> <span class="muted">${esc(yt.custom_url || "Sessão confirmada")}</span>`
+        : `<span class="badge b-err">❌ Deslogado/Erro</span> <span class="muted">${esc(yt.error || "Não conectado")}</span>`;
       document.getElementById("ttStatus").innerHTML = tt.ok
-        ? `<span class="badge b-ok">✅ ${tt.display_name || "Logado"} (${tt.publish_mode || "inbox"})</span> <span class="muted">Sessão confirmada</span>`
-        : `<span class="badge b-err">❌ Deslogado/Erro</span> <span class="muted">${tt.error || "Não conectado"}</span>`;
+        ? `<span class="badge b-ok">✅ ${esc(tt.display_name || "Logado")} (${esc(tt.publish_mode || "inbox")})</span> <span class="muted">Sessão confirmada</span>`
+        : `<span class="badge b-err">❌ Deslogado/Erro</span> <span class="muted">${esc(tt.error || "Não conectado")}</span>`;
     } catch (e) {
       document.getElementById("ytStatus").innerHTML = `<span class="badge b-err">Erro ao testar</span>`;
       document.getElementById("ttStatus").innerHTML = `<span class="badge b-err">Erro ao testar</span>`;

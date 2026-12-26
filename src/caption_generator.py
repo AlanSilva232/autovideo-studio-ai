@@ -104,7 +104,7 @@ def group_words_into_chunks(
         if buffer and (len(buffer) >= max_words or projected_len > max_chars):
             flush()
         buffer.append(wt)
-        if wt.word.endswith((".", "!", "?", ";")):
+        if wt.word.rstrip("\"”')").endswith((".", "!", "?", ";", ":", "…")):
             flush()
 
     flush()
@@ -160,7 +160,7 @@ def _render_chunk_frame(
         metrics: list[tuple[str, ImageFont.FreeTypeFont | ImageFont.ImageFont, int, int, int]] = []
         total_w = 0
         for i, raw_word in enumerate(words_text):
-            word = raw_word.upper()
+            word = (raw_word.rstrip(".,;:") or raw_word).upper()
             font = active_font if i == active_index else normal_font
             bbox = pdraw.textbbox((0, 0), word, font=font, stroke_width=stroke_w)
             w = bbox[2] - bbox[0]

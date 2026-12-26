@@ -13,6 +13,7 @@ from urllib.parse import quote
 import requests
 from PIL import Image, ImageDraw, ImageFilter
 
+from src.quality_review import review_image
 from src.config import AppConfig
 from src.models import Scene, SceneAsset, VisualShot
 from src.styles import VISUAL_STYLES
@@ -22,6 +23,9 @@ from src.visual_shots import expand_scenes_to_shots
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 
 StatusCallback = Callable[[str], None]
+
+
+IMAGE_REVIEW_RETRIES = 2
 
 
 class ProviderExhaustedError(RuntimeError):
@@ -1908,124 +1912,149 @@ def generate_visuals(
             if (use_ref_consistency and shot.shot_index > 1)
             else None
         )
-        asset: SceneAsset | None = None
-        errors: list[str] = []
+        def _generate_once(seed: int) -> SceneAsset:
+            nonlocal char_ref_path
+            asset: SceneAsset | None = None
+            errors: list[str] = []
 
-        for provider in attempts:
-            if provider in exhausted_providers:
-                continue
+            for provider in attempts:
+                if provider in exhausted_providers:
+                    continue
+                try:
+                    if (
+                        use_ref_consistency
+                        and provider in ("fooocus", "google")
+                        and shot.has_protagonist
+                        and char_ref_path is None
+                    ):
+                        char_ref_path = _ensure_character_reference(
+                            provider=provider,
+                            visuals_dir=visuals_dir,
+                            character_anchor=character_anchor,
+                            config=config,
+                            story_seed=story_seed,
+                            force=force,
+                            runtime_state=runtime_state,
+                            on_status=on_status,
+                        )
+
+                    active_char_ref = (char_ref_path or fallback_protagonist_ref) if use_ref_consistency else None
+
+                    if provider == "comfyui":
+                        asset = _download_comfyui_image(
+                            scene,
+                            img_path,
+                            config,
+                            on_status=on_status,
+                            shot_index=shot.shot_index,
+                            base_seed=seed,
+                            runtime_state=runtime_state,
+                        )
+                        break
+                    if provider == "fooocus":
+                        asset = _download_fooocus_image(
+                            scene,
+                            img_path,
+                            config,
+                            on_status=on_status,
+                            shot_index=shot.shot_index,
+                            character_ref_path=active_char_ref,
+                            prev_shot_path=prev_shot_path,
+                            base_seed=seed,
+                            has_protagonist=shot.has_protagonist,
+                            runtime_state=runtime_state,
+                            negative_extra=shot.negative_prompt,
+                        )
+                        break
+                    if provider == "google":
+                        asset = _download_google_ai_image(
+                            scene,
+                            img_path,
+                            config,
+                            on_status=on_status,
+                            character_ref_path=active_char_ref,
+                            prev_shot_path=prev_shot_path,
+                            has_protagonist=shot.has_protagonist,
+                            negative_extra=shot.negative_prompt,
+                        )
+                        break
+                    if provider == "cloudflare":
+                        asset = _download_cloudflare_image(
+                            scene,
+                            img_path,
+                            config,
+                            on_status=on_status,
+                            shot_index=shot.shot_index,
+                            base_seed=seed,
+                        )
+                        break
+                    if provider == "huggingface":
+                        asset = _download_huggingface_image(scene, img_path, config, on_status=on_status)
+                        break
+                    if provider == "pexels":
+                        asset = _download_pexels_asset(
+                            scene,
+                            visuals_dir,
+                            config,
+                            used_pexels_ids,
+                            on_status=on_status,
+                            output_path=img_path.with_suffix(".mp4"),
+                        )
+                        break
+                    if provider == "pollinations":
+                        asset = _download_pollinations_image(
+                            scene,
+                            img_path,
+                            config,
+                            on_status=on_status,
+                            shot_index=shot.shot_index,
+                            base_seed=seed,
+                        )
+                        break
+                except ProviderExhaustedError as exc:
+                    exhausted_providers.add(provider)
+                    errors.append(f"{provider}: {exc}")
+                    if on_status:
+                        on_status(
+                            f"⚠ {provider} indisponível/limite atingido; pulando para a próxima IA da cascata..."
+                        )
+                    continue
+                except Exception as exc:
+                    errors.append(f"{provider}: {exc}")
+                    if on_status:
+                        on_status(
+                            f"⚠ {provider} falhou na cena {shot.scene_index} shot {shot.shot_index}; tentando próxima IA..."
+                        )
+                    continue
+
+            if asset is None:
+                raise RuntimeError(
+                    f"Nenhuma IA da cascata conseguiu gerar a imagem da cena {shot.scene_index} "
+                    f"shot {shot.shot_index}. Detalhes: {' | '.join(errors)}"
+                )
+            return asset
+
+        asset = _generate_once(story_seed)
+        retries = IMAGE_REVIEW_RETRIES if getattr(config, "image_review", True) else -1
+        for attempt in range(retries + 1):
+            if asset.media_type != "image" or not is_valid_image_file(asset.media_path):
+                break
+            ok, reason = review_image(asset.media_path, shot.image_prompt, config)
+            if ok is not False:
+                break
+            label = f"Cena {shot.scene_index} shot {shot.shot_index}"
+            if attempt == retries:
+                if on_status:
+                    on_status(f"⚠ {label}: ainda reprovada ({reason}). Confira antes de postar.")
+                break
+            if on_status:
+                on_status(f"{label} reprovada na revisão ({reason}); gerando de novo...")
             try:
-                if (
-                    use_ref_consistency
-                    and provider in ("fooocus", "google")
-                    and shot.has_protagonist
-                    and char_ref_path is None
-                ):
-                    char_ref_path = _ensure_character_reference(
-                        provider=provider,
-                        visuals_dir=visuals_dir,
-                        character_anchor=character_anchor,
-                        config=config,
-                        story_seed=story_seed,
-                        force=force,
-                        runtime_state=runtime_state,
-                        on_status=on_status,
-                    )
-
-                active_char_ref = (char_ref_path or fallback_protagonist_ref) if use_ref_consistency else None
-
-                if provider == "comfyui":
-                    asset = _download_comfyui_image(
-                        scene,
-                        img_path,
-                        config,
-                        on_status=on_status,
-                        shot_index=shot.shot_index,
-                        base_seed=story_seed,
-                        runtime_state=runtime_state,
-                    )
-                    break
-                if provider == "fooocus":
-                    asset = _download_fooocus_image(
-                        scene,
-                        img_path,
-                        config,
-                        on_status=on_status,
-                        shot_index=shot.shot_index,
-                        character_ref_path=active_char_ref,
-                        prev_shot_path=prev_shot_path,
-                        base_seed=story_seed,
-                        has_protagonist=shot.has_protagonist,
-                        runtime_state=runtime_state,
-                        negative_extra=shot.negative_prompt,
-                    )
-                    break
-                if provider == "google":
-                    asset = _download_google_ai_image(
-                        scene,
-                        img_path,
-                        config,
-                        on_status=on_status,
-                        character_ref_path=active_char_ref,
-                        prev_shot_path=prev_shot_path,
-                        has_protagonist=shot.has_protagonist,
-                        negative_extra=shot.negative_prompt,
-                    )
-                    break
-                if provider == "cloudflare":
-                    asset = _download_cloudflare_image(
-                        scene,
-                        img_path,
-                        config,
-                        on_status=on_status,
-                        shot_index=shot.shot_index,
-                        base_seed=story_seed,
-                    )
-                    break
-                if provider == "huggingface":
-                    asset = _download_huggingface_image(scene, img_path, config, on_status=on_status)
-                    break
-                if provider == "pexels":
-                    asset = _download_pexels_asset(
-                        scene,
-                        visuals_dir,
-                        config,
-                        used_pexels_ids,
-                        on_status=on_status,
-                        output_path=img_path.with_suffix(".mp4"),
-                    )
-                    break
-                if provider == "pollinations":
-                    asset = _download_pollinations_image(
-                        scene,
-                        img_path,
-                        config,
-                        on_status=on_status,
-                        shot_index=shot.shot_index,
-                        base_seed=story_seed,
-                    )
-                    break
-            except ProviderExhaustedError as exc:
-                exhausted_providers.add(provider)
-                errors.append(f"{provider}: {exc}")
+                asset = _generate_once(story_seed + (attempt + 1) * 1009)
+            except RuntimeError as exc:
                 if on_status:
-                    on_status(
-                        f"⚠ {provider} indisponível/limite atingido; pulando para a próxima IA da cascata..."
-                    )
-                continue
-            except Exception as exc:
-                errors.append(f"{provider}: {exc}")
-                if on_status:
-                    on_status(
-                        f"⚠ {provider} falhou na cena {shot.scene_index} shot {shot.shot_index}; tentando próxima IA..."
-                    )
-                continue
-
-        if asset is None:
-            raise RuntimeError(
-                f"Nenhuma IA da cascata conseguiu gerar a imagem da cena {shot.scene_index} "
-                f"shot {shot.shot_index}. Detalhes: {' | '.join(errors)}"
-            )
+                    on_status(f"⚠ {label}: não foi possível refazer ({exc}). Mantida a anterior.")
+                break
 
         if asset.media_type == "image" and is_valid_image_file(asset.media_path):
             if shot.shot_index == 1:

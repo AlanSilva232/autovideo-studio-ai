@@ -45,6 +45,21 @@ def _estimate_word_timings(text: str, total_duration: float) -> list[WordTiming]
     return timings
 
 
+def _restore_punctuation(words: list[WordTiming], text: str) -> list[WordTiming]:
+    """O Edge-TTS devolve palavras sem pontuação; recupera do texto para quebrar as legendas."""
+    cursor = 0
+    lowered = text.lower()
+    for wt in words:
+        pos = lowered.find(wt.word.lower(), cursor)
+        if pos < 0:
+            continue
+        cursor = pos + len(wt.word)
+        tail = re.match(r"""[.!?;:,…]*["”')]*""", text[cursor:]).group(0)
+        if tail and not wt.word.endswith(tail):
+            wt.word += tail
+    return words
+
+
 def _measure_audio_duration(audio_path: Path) -> float:
     from moviepy import AudioFileClip
 
@@ -144,6 +159,8 @@ async def _synthesize_scene_edge_tts(
 
     if not words:
         words = _estimate_word_timings(scene.narration, duration)
+    else:
+        words = _restore_punctuation(words, scene.narration)
 
     return SceneAudio(
         scene_index=scene.index,

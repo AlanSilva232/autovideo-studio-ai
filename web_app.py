@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import html
 import json
 import os
 import shutil
@@ -337,7 +338,26 @@ def _run_generation_thread(params: dict[str, Any]) -> None:
         JOB.fail(str(exc))
 
 
+def _unknown_profile_ids(payload: dict[str, Any]) -> list[str]:
+    """IDs de perfil citados no pedido que não existem (evita agir no canal errado)."""
+    keys = ("profile_id", "source_profile_id", "target_profile_id")
+    wanted = [str(payload.get(k) or "").strip() for k in keys]
+    known = {p.id for p in list_profiles()}
+    return [pid for pid in wanted if pid and pid not in known]
+
+
 class StudioHandler(BaseHTTPRequestHandler):
+    def _allowed_hosts(self) -> set[str]:
+        port = self.server.server_address[1]
+        return {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def _host_ok(self) -> bool:
+        return (self.headers.get("Host") or "").lower() in self._allowed_hosts()
+
+    def _origin_ok(self) -> bool:
+        origin = self.headers.get("Origin")
+        return origin is None or origin.lower() in {f"http://{h}" for h in self._allowed_hosts()}
+
     def log_message(self, format: str, *args: Any) -> None:
         return
 
@@ -398,6 +418,9 @@ class StudioHandler(BaseHTTPRequestHandler):
                 remaining -= len(chunk)
 
     def do_GET(self) -> None:
+        if not self._host_ok():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -453,7 +476,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             state = (qs.get("state") or [""])[0]
             err = (qs.get("error_description") or qs.get("error") or [""])[0]
             if err or not code:
-                self._send_html(f"<h2>Erro ao conectar TikTok</h2><p>{err or 'Código não recebido.'}</p>", status=400)
+                self._send_html(f"<h2>Erro ao conectar TikTok</h2><p>{html.escape(err or 'Código não recebido.')}</p>", status=400)
                 return
             try:
                 prof = get_profile(profile_id)
@@ -461,10 +484,10 @@ class StudioHandler(BaseHTTPRequestHandler):
                 self._send_html(
                     f"<body style='font-family:sans-serif;background:#12100e;color:#f5f1eb;padding:32px'>"
                     f"<h2 style='color:#ffd447'>TikTok conectado!</h2>"
-                    f"<p>Conta: <strong>{info.get('display_name', 'TikTok')}</strong></p></body>"
+                    f"<p>Conta: <strong>{html.escape(str(info.get('display_name', 'TikTok')))}</strong></p></body>"
                 )
             except Exception as exc:
-                self._send_html(f"<h2>Falha no login TikTok</h2><p>{exc}</p>", status=500)
+                self._send_html(f"<h2>Falha no login TikTok</h2><p>{html.escape(str(exc))}</p>", status=500)
             return
 
         if path == "/api/agenda":
@@ -519,7 +542,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                 pid, rel = urllib.parse.unquote(parts[0]), urllib.parse.unquote(parts[1])
                 out_root = get_profile(pid).output_dir.resolve()
                 candidate = (out_root / rel).resolve()
-                if str(candidate).startswith(str(out_root)) and candidate.suffix.lower() == ".mp4":
+                if candidate.is_relative_to(out_root) and candidate.suffix.lower() == ".mp4":
                     self._serve_video_file(candidate)
                     return
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -528,7 +551,7 @@ class StudioHandler(BaseHTTPRequestHandler):
         if path.startswith("/output/"):
             rel = urllib.parse.unquote(path[len("/output/") :])
             candidate = (OUTPUT_DIR / rel).resolve()
-            if str(candidate).startswith(str(OUTPUT_DIR.resolve())) and candidate.suffix.lower() == ".mp4":
+            if candidate.is_relative_to(OUTPUT_DIR.resolve()) and candidate.suffix.lower() == ".mp4":
                 self._serve_video_file(candidate)
                 return
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -537,12 +560,26 @@ class StudioHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND)
 
     def do_POST(self) -> None:
+        if not (self._host_ok() and self._origin_ok()):
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        if self.headers.get_content_type() != "application/json":
+            self.send_error(HTTPStatus.UNSUPPORTED_MEDIA_TYPE)
+            return
+
         length = int(self.headers.get("Content-Length") or 0)
         raw = self.rfile.read(length) if length > 0 else b"{}"
         try:
             payload = json.loads(raw.decode("utf-8"))
         except Exception:
             payload = {}
+        if not isinstance(payload, dict):
+            payload = {}
+
+        unknown = _unknown_profile_ids(payload)
+        if unknown:
+            self._send_json({"error": f"Perfil não encontrado: {', '.join(unknown)}"}, status=404)
+            return
 
         profile_id = str(payload.get("profile_id") or DEFAULT_PROFILE_ID).strip() or DEFAULT_PROFILE_ID
 
@@ -582,7 +619,7 @@ class StudioHandler(BaseHTTPRequestHandler):
             folder = str(payload.get("folder") or "").strip()
             out_root = get_profile(profile_id).output_dir.resolve()
             target = (out_root / folder / "video_final.mp4").resolve()
-            if os.name == "nt" and target.exists() and str(target).startswith(str(out_root)):
+            if os.name == "nt" and target.exists() and target.is_relative_to(out_root):
                 subprocess.Popen(["explorer", f"/select,{target}"])
             self._send_json({"ok": True})
             return
